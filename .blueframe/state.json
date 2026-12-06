@@ -1,10 +1,10 @@
 {
   "version": 1,
   "project": "lords-dashboard-backend",
-  "lastSyncedCommit": "bf724c1dcf9fb635b8b30e1b897e7e964cc2549d",
-  "lastSyncedAt": "2026-09-25T20:27:01Z",
-  "notesForNextSession": "PRODUCTION DEPLOYS ARE BLOCKED UNTIL T-0308 IS ON THE BOX. The 2026-09-25 deploy died pulling minio/minio, which MinIO has withdrawn from Docker Hub; the pull failed before `up -d`, so production still runs the pre-T-0305 images, healthy. The fix (PR #106, fix/deploy-minio-pull) profiles MinIO out of the prod project, but docker-compose.prod.yml is hand-synced: merge, scp it to ~/lords, make sure APEX_HOST is in .env first (the box's copy may predate ee2615a), check `config --images` lists no minio/*, then re-run the deploy with latest/latest. T-0305 must ship together with frontend T-0315, and that pair is the next thing the deploy will roll.\n\nT-0309: the dev stack has the same problem, because a fresh `docker compose up -d db minio minio-init` cannot pull MinIO any more. The replacement image is an open question on the task.\n\nStill open from last session: origin/fix/link-preview-logo-card holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.",
-  "nextIdCounter": 310,
+  "lastSyncedCommit": "f188b4dd545e34975d32b3cfc6e95cab675f7740",
+  "lastSyncedAt": "2026-12-06T18:43:51Z",
+  "notesForNextSession": "T-0310 (with frontend T-0317): Mercenary joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92, to be merged together and deployed in one run; the follow-up sync records the deploy.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.",
+  "nextIdCounter": 311,
   "connections": [],
   "tasks": [
     {
@@ -16860,6 +16860,97 @@
           "note": "discovered while fixing T-0308: the same upstream withdrawal breaks the dev stack"
         }
       ]
+    },
+    {
+      "id": "T-0310",
+      "title": "Keep mercenaries off the public roster, and let staff list who it hides",
+      "summary": "Owner report 2026-12-06: banned, suspended, mercenary and applicant members must not be on the public roster nor have a public profile. Applicant, Pending, banned and running suspensions were already excluded by the public predicate behind every anonymous member surface (roster, profile, member gallery, avatar proxy, sitemap, crawler shell); Mercenary was not, so mercenaries were listed and indexable. The predicate now lives in src/members/public/public-listing.ts (UNLISTED_ROLES = Applicant + Mercenary, UNLISTED_STATUSES = Pending, plus bannedAt, a running suspension and soft-delete) and applyPublicPredicate delegates to whereListed. Because the roster staff moderate from is public, GET /members gains ?listing=listed|unlisted: whereUnlisted is NOT (...) of the same NULL-safe clauses with soft-delete outside the negation, so the two sides are exact complements and the SPA lists hidden members for staff without re-deriving the rule. A mercenary keeps every signed-in capability the matrix grants.",
+      "status": "review",
+      "type": "bug",
+      "size": "M",
+      "sizeWeight": 3,
+      "area": "roster",
+      "feature": "public-profiles",
+      "subfeature": "listing-predicate",
+      "repo": "",
+      "paths": [
+        "src/members/public/public-listing.ts",
+        "src/members/public/public-listing.spec.ts",
+        "src/members/public/public-members.service.ts",
+        "src/members/public/public-members.controller.ts",
+        "src/members/dto/member-query.dto.ts",
+        "src/members/dto/public-member.dto.ts",
+        "src/members/members.service.ts",
+        "src/members/members.service.spec.ts",
+        "test/public-profile.e2e-spec.ts",
+        "README.md",
+        "deploy/README.md"
+      ],
+      "dependsOn": [],
+      "blocks": [
+        "lords-regiment-dashboard:T-0317"
+      ],
+      "questions": [],
+      "testPlan": [
+        {
+          "desc": "unit: public-listing.spec -- the clause list, Brackets for listed and NotBrackets for unlisted, alias honoured, deletedAt outside the negation",
+          "status": "passed"
+        },
+        {
+          "desc": "unit: members.service.spec -- ?listing=listed adds one Brackets, unlisted one NotBrackets, and an omitted listing adds neither",
+          "status": "passed"
+        },
+        {
+          "desc": "e2e: a member walked through Mercenary, Applicant, Pending, banned and a running suspension is, in every state, absent from the public roster search and the sitemap, a 404 on profile (handle and id), gallery and /api/seo/u/..., and listed under ?listing=unlisted but not listed; a lapsed suspension relists; ?listing=hidden is a 400",
+          "status": "passed"
+        },
+        {
+          "desc": "full suites green locally: lint:check, format:check, build, unit (55 suites / 1321 tests), e2e (10 suites / 215 tests) against an isolated lords_dashboard_e2e",
+          "status": "passed"
+        },
+        {
+          "desc": "POST-DEPLOY: GET https://lordsofholdfast.com/api/public/members lists no Mercenary",
+          "status": "pending"
+        },
+        {
+          "desc": "POST-DEPLOY: a mercenary's /api/public/members/<id> and /api/seo/u/<id> answer 404, and the sitemap no longer lists them",
+          "status": "pending"
+        }
+      ],
+      "regressionRisk": [
+        {
+          "desc": "whereListed is the single predicate behind every anonymous member surface (roster, profile, member gallery, avatar proxy, sitemap, crawler shell) AND the staff ?listing filter. A change to UNLISTED_ROLES, UNLISTED_STATUSES or listingClauses moves all of them at once: by design, but a mistake there exposes or hides members everywhere.",
+          "status": "open",
+          "notedAt": "2026-12-06T18:43:51Z"
+        },
+        {
+          "desc": "Mercenaries lose their public profile and roster row (owner decision). Links to a mercenary's /u/ page from outside the app (Discord posts, bookmarks) now land on a 404, and the sitemap drops those pages, so search engines will de-index them.",
+          "status": "open",
+          "notedAt": "2026-12-06T18:43:51Z"
+        }
+      ],
+      "skippedByClaude": [
+        "Did not hide a hidden member's gallery credit: approved gallery items still name their submitter, and the SPA's public gallery detail links /u/<id>, which now 404s for a banned, suspended or demoted submitter. Attribution is neither the roster nor a profile, so it is left for the owner to decide."
+      ],
+      "lastTouchedCommit": "f188b4dd545e34975d32b3cfc6e95cab675f7740",
+      "createdAt": "2026-12-06T18:43:51Z",
+      "updatedAt": "2026-12-06T18:43:51Z",
+      "history": [
+        {
+          "at": "2026-12-06T18:43:51Z",
+          "from": null,
+          "to": "in_progress",
+          "by": "claude",
+          "note": "owner report: banned, suspended, mercenary and applicant members must be off the public roster with no public profile; Mercenary was the gap"
+        },
+        {
+          "at": "2026-12-06T18:43:51Z",
+          "from": "in_progress",
+          "to": "review",
+          "by": "claude",
+          "note": "implemented on fix/public-roster-visibility (f188b4d), PR #108; ships with frontend T-0317 (PR #92) in one deploy run"
+        }
+      ]
     }
   ],
   "history": [
@@ -16932,6 +17023,11 @@
       "at": "2026-09-25T20:27:01Z",
       "by": "claude",
       "note": "T-0309 planned: the dev stack's MinIO images are gone too"
+    },
+    {
+      "at": "2026-12-06T18:43:51Z",
+      "by": "claude",
+      "note": "T-0310 created and implemented: Mercenary joins the public-listing exclusions; GET /members?listing= for staff; coupled with frontend T-0317"
     }
   ]
 }
