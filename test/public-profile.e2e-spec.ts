@@ -9,6 +9,8 @@ import { MemberRole, MemberStatus } from '../src/common/enums';
 import { Member } from '../src/members/entities/member.entity';
 import { UsernameReservationReason } from '../src/members/entities/username-reservation.entity';
 import { OWNER_DISCORD_USER_ID } from '../src/database/seeds/seed.util';
+import { Rank } from '../src/ranks/entities/rank.entity';
+import { MERCENARY_RANK_NAME } from '../src/ranks/protected-ranks';
 
 /**
  * E2E for T-0215: the anonymous roster and profile surface.
@@ -226,6 +228,10 @@ describe('public roster + profiles (e2e)', () => {
      * could not make them.
      */
     let subjectId: string;
+    /** The rank the subject wears while it is an ordinary member. */
+    let baseRankId: string;
+    /** The protected rank a mercenary wears, resolved by name as the server does. */
+    let mercenaryRankId: string;
 
     const server = () => app.getHttpServer();
     const idsOf = (res: request.Response): string[] =>
@@ -233,6 +239,12 @@ describe('public roster + profiles (e2e)', () => {
 
     beforeAll(async () => {
       const owner = (await members.findOne({ where: { id: ownerId } })) as Member;
+      baseRankId = owner.rankId;
+      mercenaryRankId = (
+        await dataSource.getRepository(Rank).findOneOrFail({
+          where: { regimentId: owner.regimentId, name: MERCENARY_RANK_NAME },
+        })
+      ).id;
       // A run that died before its afterAll leaves this row behind.
       await members.delete({ username: 'hiredgun' });
       const subject = (await members.save(
@@ -260,22 +272,27 @@ describe('public roster + profiles (e2e)', () => {
         await members.update(subjectId, {
           role: MemberRole.Member,
           status: MemberStatus.Active,
+          rankId: baseRankId,
           bannedAt: null,
           suspendedUntil: null,
         });
       }
     }
 
-    const HIDDEN: Array<[string, Partial<Member>]> = [
+    // Thunks, because the Mercenary rank's id only exists once beforeAll ran.
+    const HIDDEN: Array<[string, () => Partial<Member>]> = [
       // The owner's T-0310 decision: a hired sword is not on the regiment's roll.
-      ['a MERCENARY', { role: MemberRole.Mercenary }],
-      ['an APPLICANT', { role: MemberRole.Applicant }],
-      ['a PENDING member', { status: MemberStatus.Pending }],
+      ['a MERCENARY', () => ({ role: MemberRole.Mercenary })],
+      // The same decision from the other side: the rank a mercenary wears, on a
+      // member whose role was never changed. Either marker is enough.
+      ['a member wearing the MERCENARY rank', () => ({ rankId: mercenaryRankId })],
+      ['an APPLICANT', () => ({ role: MemberRole.Applicant })],
+      ['a PENDING member', () => ({ status: MemberStatus.Pending })],
       // The real ban writes both fields; either alone must be enough to hide.
-      ['a BANNED member', { bannedAt: new Date(), status: MemberStatus.Inactive }],
+      ['a BANNED member', () => ({ bannedAt: new Date(), status: MemberStatus.Inactive })],
       [
         'a member whose suspension is still running',
-        { suspendedUntil: new Date(Date.now() + 86_400_000) },
+        () => ({ suspendedUntil: new Date(Date.now() + 86_400_000) }),
       ],
     ];
 
@@ -289,7 +306,7 @@ describe('public roster + profiles (e2e)', () => {
     it.each(HIDDEN)(
       'drops %s off the roster, the profile and the crawler surface',
       async (_label, patch) => {
-        await asSubject(patch, async () => {
+        await asSubject(patch(), async () => {
           const roster = await request(server())
             .get('/api/public/members?search=hiredgun')
             .expect(200);
@@ -313,7 +330,7 @@ describe('public roster + profiles (e2e)', () => {
       'still shows %s to staff under `listing=unlisted`, and only there',
       async (_label, patch) => {
         const token = await signIn();
-        await asSubject(patch, async () => {
+        await asSubject(patch(), async () => {
           const query = (listing?: string) =>
             request(server())
               .get(`/api/members?search=hired${listing ? `&listing=${listing}` : ''}`)

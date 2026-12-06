@@ -74,6 +74,11 @@ describe('public listing rule', () => {
           sql: 'member.status NOT IN (:...publicListingStatuses)',
           params: { publicListingStatuses: [MemberStatus.Pending] },
         },
+        {
+          // The rank a mercenary wears, whatever their role says.
+          sql: 'NOT EXISTS (SELECT 1 FROM ranks publicListingRank WHERE publicListingRank.id = member.rankId AND publicListingRank.name = :publicListingRank)',
+          params: { publicListingRank: 'Mercenary' },
+        },
         { sql: 'member.bannedAt IS NULL', params: undefined },
         {
           // A LAPSED suspension lists again with nothing to run.
@@ -90,7 +95,8 @@ describe('public listing rule', () => {
 
       expect(calls[0].condition).toBe('m.deletedAt IS NULL');
       for (const clause of clausesOf(calls[1].condition as Brackets)) {
-        expect(clause.sql).toMatch(/^\(?m\./);
+        expect(clause.sql).toMatch(/(^|[ (=])m\./);
+        expect(clause.sql).not.toMatch(/(^|[ (=])member\./);
       }
     });
   });

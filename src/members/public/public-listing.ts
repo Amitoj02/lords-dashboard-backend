@@ -6,6 +6,7 @@ import {
   WhereExpressionBuilder,
 } from 'typeorm';
 import { MemberRole, MemberStatus } from '../../common/enums';
+import { MERCENARY_RANK_NAME } from '../../ranks/protected-ranks';
 
 /**
  * WHO IS ON THE PUBLIC ROSTER — the one definition (T-0310).
@@ -23,8 +24,13 @@ import { MemberRole, MemberStatus } from '../../common/enums';
  *    as "applied and not yet accepted". That is rejection-adjacent information
  *    about someone who has not joined anything yet, and it is not ours to
  *    broadcast.
- *  - role `Mercenary` — a hired sword, not a serving member of the regiment, so
- *    not on its public roll (owner decision, T-0310). Only the public listing is
+ *  - role `Mercenary`, or the `Mercenary` rank — a hired sword, not a serving
+ *    member of the regiment, so not on its public roll (owner decision, T-0310).
+ *    The regiment marks a mercenary in two places that staff set independently:
+ *    the role, which the enlistment track decides, and the protected rank that
+ *    carries the `@Mercenary` Discord role link. Either one is enough — without
+ *    the rank test, a member whose role was never changed would sit on the
+ *    public roll with "Mercenary" in the Rank column. Only the public listing is
  *    withdrawn: a mercenary keeps every signed-in capability the matrix grants.
  *  - banned, and currently suspended — disciplinary state. It must not be
  *    inferable from the presence or absence of a page either, which is why a
@@ -54,9 +60,15 @@ export enum PublicListing {
  * "unlisted" one.
  *
  * Every clause is NULL-safe — `role` and `status` are NOT NULL, the two
- * timestamp tests are written with IS NULL — so the group is never UNKNOWN and
- * `NOT (...)` is its exact complement: no row falls through a three-valued-logic
- * gap and goes missing from both views.
+ * timestamp tests are written with IS NULL, and NOT EXISTS is never UNKNOWN (a
+ * member with no rank matches no row, so it is simply true) — so the group is
+ * never UNKNOWN and `NOT (...)` is its exact complement: no row falls through a
+ * three-valued-logic gap and goes missing from both views.
+ *
+ * The rank test is a correlated subquery rather than a join, so no caller has
+ * to have joined `rank` first. It matches the name the way the ranks module
+ * protects it — MySQL's collation is case-insensitive — and the name is
+ * protected, so it cannot be renamed out from under this lookup.
  *
  * Parameter names are prefixed because they share one namespace with whatever
  * query this is mixed into.
@@ -69,6 +81,10 @@ function listingClauses(alias: string): (qb: WhereExpressionBuilder) => void {
       .andWhere(`${alias}.status NOT IN (:...publicListingStatuses)`, {
         publicListingStatuses: [...UNLISTED_STATUSES],
       })
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM ranks publicListingRank WHERE publicListingRank.id = ${alias}.rankId AND publicListingRank.name = :publicListingRank)`,
+        { publicListingRank: MERCENARY_RANK_NAME },
+      )
       .andWhere(`${alias}.bannedAt IS NULL`)
       .andWhere(`(${alias}.suspendedUntil IS NULL OR ${alias}.suspendedUntil <= NOW())`);
   };

@@ -114,7 +114,10 @@ export class PublicMemberDto {
   })
   role: MemberRole;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({
+    nullable: true,
+    description: 'Never the `Mercenary` rank — a member wearing it has no public profile at all.',
+  })
   rank: string | null;
 
   @ApiProperty({ nullable: true })
