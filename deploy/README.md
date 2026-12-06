@@ -286,8 +286,8 @@ curl -sS https://lordsofholdfast.com/gallery | grep -c '<app-root'              
 
 A 404 on the profile check is not necessarily a failure. `/api/seo/u/:handle`
 returns **honest status codes** — that is most of why it exists — and 404 is what
-an Applicant, or a pending, banned, suspended or never-named member is supposed
-to produce. Pick a handle you can already see signed-out. `/api/seo/events/:id`
+an Applicant, a Mercenary, or a pending, banned, suspended or never-named member
+is supposed to produce. Pick a handle you can already see signed-out. `/api/seo/events/:id`
 behaves the same way. `/api/seo/gallery/:id` deliberately does NOT: it always
 answers 200 with a `noindex` generic card, because a Discord unfurl of a 404
 body renders as a broken preview rather than as "this one is gone".

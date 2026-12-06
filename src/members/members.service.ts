@@ -59,6 +59,7 @@ import { CommandInfoDto, ServiceRecordEntryDto } from './dto/member-detail.dto';
 import { MemberSocialLinkDto } from './dto/member-social-link.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import { MemberAvatarService } from './public/member-avatar.service';
+import { PublicListing, whereListed, whereUnlisted } from './public/public-listing';
 import {
   isValidSocialHandle,
   normalizeSocialHandle,
@@ -188,8 +189,8 @@ export class MembersService {
 
   /**
    * Paginated, filtered roster for the caller's regiment. Joins rank + Discord
-   * identity, applies search/role/status/rank filters, orders by rank precedence
-   * then name, and enriches each row with attendance metrics + medals.
+   * identity, applies search/role/status/rank/listing filters, orders by rank
+   * precedence then name, and enriches each row with attendance metrics + medals.
    */
   async findAll(
     query: MemberQueryDto,
@@ -225,6 +226,14 @@ export class MembersService {
     }
     if (query.rankId) {
       qb.andWhere('member.rankId = :rankId', { rankId: query.rankId });
+    }
+    // The public roster's own line, from the same clauses (T-0310). `unlisted`
+    // is how staff reach a member the public site hides — a mercenary to
+    // promote, a ban to lift — now that the roster they moderate from is public.
+    if (query.listing === PublicListing.Listed) {
+      whereListed(qb);
+    } else if (query.listing === PublicListing.Unlisted) {
+      whereUnlisted(qb);
     }
 
     qb.orderBy('rank.precedence', 'ASC')

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { Brackets, NotBrackets } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
 import { SessionContextService } from '../auth/session-context.service';
 import { StorageService } from '../storage/storage.service';
@@ -33,6 +34,7 @@ import { Member } from './entities/member.entity';
 import { MemberSocialLink } from './entities/member-social-link.entity';
 import { MembersService } from './members.service';
 import { MemberAvatarService } from './public/member-avatar.service';
+import { PublicListing } from './public/public-listing';
 import { UsernameService } from './username.service';
 import {
   ACTION_CAPABILITY,
@@ -476,6 +478,46 @@ describe('MembersService', () => {
           order: { medal: { precedence: 'ASC' }, awardedAt: 'DESC', id: 'ASC' },
         }),
       );
+    });
+
+    describe('the public-listing filter (T-0310)', () => {
+      const groupsPassed = () =>
+        memberQb.andWhere.mock.calls
+          .map(([condition]) => condition as unknown)
+          .filter((condition): condition is Brackets => condition instanceof Brackets);
+
+      beforeEach(() => {
+        memberQb.getManyAndCount.mockResolvedValue([[buildMember()], 1]);
+      });
+
+      it('applies NO listing clause when the caller does not ask for one', async () => {
+        // Staff tooling and the profile enrichment read the WHOLE roster.
+        await service.findAll({ page: 1, limit: 20, skip: 0 }, user());
+
+        expect(groupsPassed()).toHaveLength(0);
+      });
+
+      it('`unlisted` narrows to the NEGATED public rule — how staff find a hidden member', async () => {
+        await service.findAll(
+          { page: 1, limit: 20, skip: 0, listing: PublicListing.Unlisted },
+          user(),
+        );
+
+        const groups = groupsPassed();
+        expect(groups).toHaveLength(1);
+        expect(groups[0]).toBeInstanceOf(NotBrackets);
+      });
+
+      it('`listed` narrows to the public rule itself', async () => {
+        await service.findAll(
+          { page: 1, limit: 20, skip: 0, listing: PublicListing.Listed },
+          user(),
+        );
+
+        const groups = groupsPassed();
+        expect(groups).toHaveLength(1);
+        expect(groups[0]).not.toBeInstanceOf(NotBrackets);
+      });
     });
   });
 

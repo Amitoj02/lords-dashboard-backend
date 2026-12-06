@@ -9,7 +9,7 @@ import { IsShortId } from '../../common/ids/short-id';
  * Deliberately not `MemberQueryDto`. That one exposes `role` and `status`
  * filters, and both are meaningless-to-harmful here: the public roster already
  * hard-excludes every role and status a filter would be used to select
- * (Applicant, Pending, suspended, banned), so offering them would only let an
+ * (Applicant, Mercenary, Pending, suspended, banned), so offering them would only let an
  * anonymous caller probe the exclusion predicate for who is missing and why.
  */
 export class PublicMemberQueryDto extends PaginationQueryDto {

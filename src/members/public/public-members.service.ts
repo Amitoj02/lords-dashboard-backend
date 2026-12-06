@@ -2,7 +2,6 @@ import { GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { PaginatedResponseDto } from '../../common/dto/paginated-response.dto';
-import { MemberRole, MemberStatus } from '../../common/enums';
 import { parseProfileHandle, profilePathFor } from '../../common/ids/username';
 import { EventAttendee } from '../../events/entities/event-attendee.entity';
 import { MemberMedal } from '../../medals/entities/member-medal.entity';
@@ -16,6 +15,7 @@ import {
   UsernameReservationReason,
 } from '../entities/username-reservation.entity';
 import { MemberAvatarService } from './member-avatar.service';
+import { whereListed } from './public-listing';
 import { PublicMemberQueryDto } from './public-member-query.dto';
 
 /** One row of the sitemap, for the SEO module. */
@@ -51,34 +51,16 @@ export class PublicMembersService {
    * they cannot drift apart and leave a member indexed on a page they were
    * removed from.
    *
-   * Four exclusions, each for its own reason:
-   *  - `Applicant` / `Pending` — publishing these labels a named person as
-   *    "applied and not yet accepted". That is rejection-adjacent information
-   *    about someone who has not joined anything yet, and it is not ours to
-   *    broadcast. They are not filtered out of a public list, they have no
-   *    public page at all.
-   *  - banned, and currently suspended — disciplinary state. It must not be
-   *    inferable from the presence or absence of a page either, which is why a
-   *    suspended member 404s exactly like a stranger rather than 410-ing.
-   *  - soft-deleted — the row is anonymised in place by the GDPR path and must
-   *    never be re-published.
-   *
-   * `suspended_until <= NOW()` is treated as NOT suspended: the column is a
-   * timestamp, not a status, so a lapsed suspension restores the profile
-   * without anyone running anything.
+   * Who it leaves off, and why each one, is written down once in
+   * `public-listing.ts` (applicants, pending, mercenaries, banned, currently
+   * suspended, soft-deleted). The staff roster's "who is hidden?" filter is
+   * built from the same clauses, so the two can never disagree about a member.
    */
   private applyPublicPredicate<T extends ObjectLiteral>(
     qb: SelectQueryBuilder<T>,
     alias = 'member',
   ): SelectQueryBuilder<T> {
-    return qb
-      .andWhere(`${alias}.deletedAt IS NULL`)
-      .andWhere(`${alias}.role NOT IN (:...hiddenRoles)`, {
-        hiddenRoles: [MemberRole.Applicant],
-      })
-      .andWhere(`${alias}.status <> :hiddenStatus`, { hiddenStatus: MemberStatus.Pending })
-      .andWhere(`${alias}.bannedAt IS NULL`)
-      .andWhere(`(${alias}.suspendedUntil IS NULL OR ${alias}.suspendedUntil <= NOW())`);
+    return whereListed(qb, alias);
   }
 
   /**
@@ -182,7 +164,7 @@ export class PublicMembersService {
    * ONLY account deletion earns a 410. It is the fastest de-indexing signal
    * Google honours, and the fact that an account was deleted is not private —
    * the person deleted it. Everything else (banned, suspended, applicant,
-   * never-existed) collapses to an indistinguishable 404 ON PURPOSE: a
+   * mercenary, never-existed) collapses to an indistinguishable 404 ON PURPOSE: a
    * distinguishable status code would turn this endpoint into an oracle that
    * answers "was this member disciplined?" to anyone who kept the old URL.
    */

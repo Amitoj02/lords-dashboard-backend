@@ -69,8 +69,9 @@ export class PublicMembersController {
   @ApiOperation({
     summary: 'One public profile, addressed by @handle or short id',
     description:
-      'Returns 404 for a member with no public profile (applicant, pending, suspended, ' +
-      'banned or unknown) and 410 Gone only for an account that was deliberately deleted.',
+      'Returns 404 for a member with no public profile (applicant, pending, mercenary, ' +
+      'suspended, banned or unknown) and 410 Gone only for an account that was deliberately ' +
+      'deleted.',
   })
   @ApiOkResponse({ type: PublicMemberDto })
   async findOne(

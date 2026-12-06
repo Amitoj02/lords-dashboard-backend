@@ -219,6 +219,148 @@ describe('public roster + profiles (e2e)', () => {
     });
   });
 
+  describe('every member the public site hides, hidden everywhere at once (T-0310)', () => {
+    /**
+     * A row of its own rather than the shared owner: the owner is the session
+     * every signed-in call below is made with, and a banned or suspended owner
+     * could not make them.
+     */
+    let subjectId: string;
+
+    const server = () => app.getHttpServer();
+    const idsOf = (res: request.Response): string[] =>
+      res.body.data.map((m: { id: string }) => m.id);
+
+    beforeAll(async () => {
+      const owner = (await members.findOne({ where: { id: ownerId } })) as Member;
+      // A run that died before its afterAll leaves this row behind.
+      await members.delete({ username: 'hiredgun' });
+      const subject = (await members.save(
+        members.create({
+          regimentId: owner.regimentId,
+          rankId: owner.rankId,
+          inGameName: 'Hired Gun',
+          username: 'hiredgun',
+          role: MemberRole.Member,
+          status: MemberStatus.Active,
+        }),
+      )) as Member;
+      subjectId = subject.id;
+    });
+
+    afterAll(async () => {
+      await members.delete(subjectId);
+    });
+
+    async function asSubject<T>(patch: Partial<Member>, run: () => Promise<T>): Promise<T> {
+      await members.update(subjectId, patch);
+      try {
+        return await run();
+      } finally {
+        await members.update(subjectId, {
+          role: MemberRole.Member,
+          status: MemberStatus.Active,
+          bannedAt: null,
+          suspendedUntil: null,
+        });
+      }
+    }
+
+    const HIDDEN: Array<[string, Partial<Member>]> = [
+      // The owner's T-0310 decision: a hired sword is not on the regiment's roll.
+      ['a MERCENARY', { role: MemberRole.Mercenary }],
+      ['an APPLICANT', { role: MemberRole.Applicant }],
+      ['a PENDING member', { status: MemberStatus.Pending }],
+      // The real ban writes both fields; either alone must be enough to hide.
+      ['a BANNED member', { bannedAt: new Date(), status: MemberStatus.Inactive }],
+      [
+        'a member whose suspension is still running',
+        { suspendedUntil: new Date(Date.now() + 86_400_000) },
+      ],
+    ];
+
+    it('lists the subject while it is an ordinary member, so the cases below are not vacuous', async () => {
+      const roster = await request(server()).get('/api/public/members?search=hiredgun').expect(200);
+      expect(idsOf(roster)).toContain(subjectId);
+      await request(server()).get('/api/public/members/@hiredgun').expect(200);
+      await request(server()).get('/api/seo/u/@hiredgun').expect(200);
+    });
+
+    it.each(HIDDEN)(
+      'drops %s off the roster, the profile and the crawler surface',
+      async (_label, patch) => {
+        await asSubject(patch, async () => {
+          const roster = await request(server())
+            .get('/api/public/members?search=hiredgun')
+            .expect(200);
+          expect(idsOf(roster)).not.toContain(subjectId);
+          // The header count comes from the same query — nobody counted who is not shown.
+          expect(roster.body.meta.total).toBe(0);
+
+          // By handle AND by short id: either URL could have been shared.
+          await request(server()).get('/api/public/members/@hiredgun').expect(404);
+          await request(server()).get(`/api/public/members/${subjectId}`).expect(404);
+          await request(server()).get('/api/public/members/@hiredgun/gallery').expect(404);
+
+          await request(server()).get('/api/seo/u/@hiredgun').expect(404);
+          const sitemap = await request(server()).get('/api/sitemap.xml').expect(200);
+          expect(sitemap.text).not.toContain('/u/@hiredgun</loc>');
+        });
+      },
+    );
+
+    it.each(HIDDEN)(
+      'still shows %s to staff under `listing=unlisted`, and only there',
+      async (_label, patch) => {
+        const token = await signIn();
+        await asSubject(patch, async () => {
+          const query = (listing?: string) =>
+            request(server())
+              .get(`/api/members?search=hired${listing ? `&listing=${listing}` : ''}`)
+              .set('Authorization', `Bearer ${token}`)
+              .expect(200);
+
+          expect(idsOf(await query('unlisted'))).toContain(subjectId);
+          expect(idsOf(await query('listed'))).not.toContain(subjectId);
+          // The unfiltered staff roster is untouched by any of this.
+          expect(idsOf(await query())).toContain(subjectId);
+        });
+      },
+    );
+
+    it('keeps a visible member on the `listed` side and off the `unlisted` one', async () => {
+      const token = await signIn();
+      const query = (listing: string) =>
+        request(server())
+          .get(`/api/members?search=hired&listing=${listing}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+
+      expect(idsOf(await query('listed'))).toContain(subjectId);
+      expect(idsOf(await query('unlisted'))).not.toContain(subjectId);
+    });
+
+    it('puts a LAPSED suspension back on the public side with nothing to run', async () => {
+      const token = await signIn();
+      await asSubject({ suspendedUntil: new Date(Date.now() - 86_400_000) }, async () => {
+        await request(server()).get('/api/public/members/@hiredgun').expect(200);
+        const unlisted = await request(server())
+          .get('/api/members?search=hired&listing=unlisted')
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        expect(idsOf(unlisted)).not.toContain(subjectId);
+      });
+    });
+
+    it('refuses an unknown listing value at the DTO boundary', async () => {
+      const token = await signIn();
+      await request(server())
+        .get('/api/members?listing=hidden')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(400);
+    });
+  });
+
   describe('410 Gone is reserved for a deliberately deleted account', () => {
     it('answers 410 for a permanently blocked handle', async () => {
       await dataSource.query(

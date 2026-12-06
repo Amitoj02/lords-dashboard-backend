@@ -110,7 +110,7 @@ export class PublicMemberDto {
 
   @ApiProperty({
     enum: MemberRole,
-    description: 'Never `Applicant` — applicants have no public profile at all.',
+    description: 'Never `Applicant` or `Mercenary` — neither has a public profile at all.',
   })
   role: MemberRole;
 
