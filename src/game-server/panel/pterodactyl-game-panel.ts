@@ -14,10 +14,19 @@ import { FeedCredentials, FeedSocket, PterodactylLiveFeed } from './pterodactyl-
 
 /** Ceiling on each call, so a hung panel cannot hold a dashboard request open. */
 const FETCH_TIMEOUT_MS = 6_000;
-/** The server's name, address and limits barely change, so re-read them seldom. */
-const DETAILS_TTL_MS = 15_000;
-/** …but while the installer runs, this is the only thing that says it finished. */
-const UNSETTLED_DETAILS_TTL_MS = 2_000;
+/**
+ * Connections to try within that time before saying the panel cannot be reached.
+ * At worst we have seen 6 in 10 go unanswered, which this brings down to about 1
+ * call in 60. It takes 4s when nobody is there at all.
+ */
+const CONNECT_ATTEMPTS = 8;
+/**
+ * How long the server's record is reused. Short, because while the installer runs
+ * nothing else says it finished, and because re-reading keeps the connection open:
+ * the page asks every 3s, Node hangs up after 4s of silence, and opening a new
+ * connection is the part that fails (see {@link reconnecting}).
+ */
+const DETAILS_TTL_MS = 2_000;
 /** The panel itself caches this answer for 20s, so asking faster gains nothing. */
 const DELAYED_READING_TTL_MS = 5_000;
 
@@ -83,7 +92,7 @@ class Remembered<T> {
 
   constructor(
     private readonly load: () => Promise<T>,
-    private readonly ttlMs: (value: T) => number,
+    private readonly ttlMs: number,
   ) {}
 
   get(): Promise<T> {
@@ -91,7 +100,7 @@ class Remembered<T> {
       const entry = { value: this.load(), expiresAt: Infinity };
       this.entry = entry;
       entry.value.then(
-        (value) => (entry.expiresAt = Date.now() + this.ttlMs(value)),
+        () => (entry.expiresAt = Date.now() + this.ttlMs),
         () => this.entry === entry && this.forget(),
       );
     }
@@ -116,13 +125,12 @@ export class PterodactylGamePanel extends GamePanel implements OnModuleDestroy {
   private readonly feed: PterodactylLiveFeed;
   private readonly details = new Remembered<PanelServerDetails>(
     async () => toDetails(await this.get<{ attributes: ServerAttributes }>('')),
-    ({ condition }) =>
-      condition === GameServerCondition.Ready ? DETAILS_TTL_MS : UNSETTLED_DETAILS_TTL_MS,
+    DETAILS_TTL_MS,
   );
   /** The panel's own cached reading, up to ~20s old. Only used without a feed. */
   private readonly delayed = new Remembered<PanelServerReading | null>(
     async () => toReading(await this.get<{ attributes: ResourceAttributes }>('/resources')),
-    () => DELAYED_READING_TTL_MS,
+    DELAYED_READING_TTL_MS,
   );
 
   constructor(private readonly settings: GameServerConfig) {
@@ -221,21 +229,25 @@ export class PterodactylGamePanel extends GamePanel implements OnModuleDestroy {
   /** The one place that talks to the panel over HTTP, and the only user of the key. */
   private async request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response> {
     const { panelUrl, serverId, apiKey } = this.settings;
+    // One deadline for every attempt, so starting over cannot outlast the ceiling.
+    const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await fetch(`${panelUrl}/api/client/servers/${serverId}${path}`, {
-        method,
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        // The panel has no reason to send us elsewhere, and following would mean
-        // taking orders about the regiment's server from wherever it pointed.
-        redirect: 'error',
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
+      response = await reconnecting(() =>
+        fetch(`${panelUrl}/api/client/servers/${serverId}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          // The panel has no reason to send us elsewhere, and following would mean
+          // taking orders about the regiment's server from wherever it pointed.
+          redirect: 'error',
+          signal,
+        }),
+      );
     } catch (error) {
       throw new GamePanelError(
         'unreachable',
@@ -247,6 +259,43 @@ export class PterodactylGamePanel extends GamePanel implements OnModuleDestroy {
     await response.body?.cancel();
     throw failureFor(response.status);
   }
+}
+
+/**
+ * Make a call, starting over if its connection never opened.
+ *
+ * Many new connections from production to the panel go unanswered, while one made
+ * straight afterwards usually works. Node gives up on each after half a second,
+ * before the network would even resend, and the box has no IPv6 to try instead,
+ * so every one of them used to be reported as an outage.
+ *
+ * ⚠️ Only for that failure. Nothing is sent until the connection opens, so
+ * starting over cannot restart or reinstall the server twice. Later on, it could.
+ */
+async function reconnecting(call: () => Promise<Response>): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      if (attempt >= CONNECT_ATTEMPTS || !neverConnected(error)) throw error;
+    }
+  }
+}
+
+/** What `fetch` hangs on its error: one failure, or one for each address it tried. */
+interface ConnectFailure {
+  code?: string;
+  syscall?: string;
+  errors?: ConnectFailure[];
+}
+
+function neverConnected(error: unknown): boolean {
+  const cause = (error as { cause?: ConnectFailure } | undefined)?.cause;
+  return (cause?.errors ?? [cause]).every(
+    // Node 26 has a code of its own for running out of time. The rest, and all of
+    // Node 24's, are the system's and name the step that failed.
+    (failure) => failure?.code === 'UND_ERR_CONNECT_TIMEOUT' || failure?.syscall === 'connect',
+  );
 }
 
 /** Turn a refusal into something the person at the dashboard can act on. */

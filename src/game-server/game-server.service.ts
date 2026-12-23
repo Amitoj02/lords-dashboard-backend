@@ -168,6 +168,12 @@ function refusal(snapshot: PanelSnapshot, participle: string): string {
 
 /** For the log: the message plus the technical cause, which never holds the key. */
 function describe({ failure, message, cause }: GamePanelError): string {
-  const reason = cause instanceof Error ? cause.message : cause;
+  const reason = cause instanceof Error ? reasonOf(cause) : cause;
   return `Game panel ${failure}: ${message}${typeof reason === 'string' ? ` (${reason})` : ''}`;
+}
+
+/** All `fetch` ever says is "fetch failed". Why is in the code of the error beneath. */
+function reasonOf({ message, cause }: Error): string {
+  const code = (cause as NodeJS.ErrnoException | undefined)?.code;
+  return code ? `${message}: ${code}` : message;
 }

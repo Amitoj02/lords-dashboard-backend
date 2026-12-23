@@ -1,10 +1,10 @@
 {
   "version": 1,
   "project": "lords-dashboard-backend",
-  "lastSyncedCommit": "e2fc559a494c0266d94bb4b064adb88341dd905a",
-  "lastSyncedAt": "2026-12-23T05:39:42Z",
-  "notesForNextSession": "T-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 goes live with the T-0311 deploy, but its frontend half (PR #92) is still unmerged. Until that ships, staff cannot list the members the public roster hides, and a new mercenary's own sign-in ends on \"Member not found\". Nobody was affected on 2026-12-23: the live roster listed no mercenaries.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92, to be merged together and deployed in one run; the follow-up sync records the deploy.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.",
-  "nextIdCounter": 312,
+  "lastSyncedCommit": "b4b5c68abfb31e4734508cc0d32bf15d897064bb",
+  "lastSyncedAt": "2026-12-23T07:13:05Z",
+  "notesForNextSession": "T-0312: the Game Server page's false outages, fixed and merged on 2026-12-23 for a deploy the same day (API only, no migration). New connections from the production box to the panel go unanswered 4 to 6 times in 10. From elsewhere, and from the box to other sites, they do not, so the cause is at the game host or on the way there and only they can remove it. The dashboard works around it by keeping one connection open and retrying.\n\nT-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92. Both halves are live since 2026-12-23.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.\n\n⚠️ Running npm run build twice in a row deletes dist and writes nothing back: nest-cli's deleteOutDir empties it while the incremental cache in tsconfig.build.tsbuildinfo, which lives outside dist, says nothing changed. Delete that file first. CI starts clean, so it is not affected.",
+  "nextIdCounter": 313,
   "connections": [],
   "tasks": [
     {
@@ -16911,7 +16911,7 @@
         },
         {
           "desc": "POST-DEPLOY: GET https://lordsofholdfast.com/api/public/members lists no Mercenary",
-          "status": "pending"
+          "status": "passed"
         },
         {
           "desc": "POST-DEPLOY: a mercenary's /api/public/members/<id> and /api/seo/u/<id> answer 404, and the sitemap no longer lists them",
@@ -16935,7 +16935,7 @@
       ],
       "lastTouchedCommit": "f5ce814ea5a3b71d08d2176245a5cf7cd976b17f",
       "createdAt": "2026-12-06T18:43:51Z",
-      "updatedAt": "2026-12-23T05:39:42Z",
+      "updatedAt": "2026-12-23T06:26:37Z",
       "history": [
         {
           "at": "2026-12-06T18:43:51Z",
@@ -17061,6 +17061,79 @@
           "note": "landed on main; the owner asked for the merge and the production deploy together. The POST-DEPLOY checks are recorded by the next sync"
         }
       ]
+    },
+    {
+      "id": "T-0312",
+      "title": "Stop the Game Server page reporting outages that are not there",
+      "summary": "Found right after the T-0311 deploy. New connections from the production box to the panel go unanswered 4 to 6 times in 10, while the same panel answers everyone else. Node gives up on each after half a second, and the panel client opened one every 15s, so about a quarter of the page's status reads said the host was not responding, and a button press could be refused for the same reason. The client now re-reads the server's record on every poll, which keeps one connection open for the whole visit, and starts over (up to eight times, within the same 6s ceiling) when a connection never opens. It never does so after any other failure, because the command may have arrived. The log now names the reason beneath fetch's 'fetch failed'.",
+      "status": "deployed",
+      "type": "bug",
+      "size": "S",
+      "sizeWeight": 2,
+      "area": "game-server",
+      "feature": "server-controls",
+      "subfeature": "panel-connection",
+      "repo": "",
+      "paths": [
+        "src/game-server/panel/pterodactyl-game-panel.ts",
+        "src/game-server/game-server.service.ts"
+      ],
+      "dependsOn": [
+        "T-0311"
+      ],
+      "blocks": [],
+      "questions": [],
+      "testPlan": [
+        {
+          "desc": "unit: starts over however Node 24 and Node 26 word it, within one deadline; gives up after eight; never repeats a command after a hang-up, a reset, a stall or the deadline; re-reads the record on every poll; logs the reason",
+          "status": "passed"
+        },
+        {
+          "desc": "against a stand-in panel on Node 26 and 24 with up to seven connections unanswered: the command works and arrives exactly once",
+          "status": "passed"
+        },
+        {
+          "desc": "from the production box, read-only, two simulated visits side by side for 150s: the live client said 'not responding' on 11 of 45 reads, this one on none, over a single connection",
+          "status": "passed"
+        },
+        {
+          "desc": "full suites green locally: lint:check, format:check, build, unit (59 suites / 1422 tests), e2e (11 suites / 227 tests)",
+          "status": "passed"
+        },
+        {
+          "desc": "POST-DEPLOY: with the Game Server page open for a few minutes, the API logs no 'Game panel unreachable'",
+          "status": "pending"
+        }
+      ],
+      "regressionRisk": [
+        {
+          "desc": "The page's 3s poll is what keeps the connection to the panel open, because Node closes it after 4s of silence. A slower poll brings the false outages back in part: the retries still cover most of them, but not all.",
+          "status": "open",
+          "notedAt": "2026-12-23T06:26:37Z"
+        }
+      ],
+      "skippedByClaude": [
+        "Did not find out why the connections go unanswered: that takes the game host or their network. Asking them to allow the production box's address may cure it."
+      ],
+      "lastTouchedCommit": "b4b5c68abfb31e4734508cc0d32bf15d897064bb",
+      "createdAt": "2026-12-23T06:26:37Z",
+      "updatedAt": "2026-12-23T07:13:05Z",
+      "history": [
+        {
+          "at": "2026-12-23T06:26:37Z",
+          "from": null,
+          "to": "review",
+          "by": "claude",
+          "note": "found in the production log after the T-0311 deploy, fixed and tested on fix/game-panel-reconnect"
+        },
+        {
+          "at": "2026-12-23T07:13:05Z",
+          "from": "review",
+          "to": "deployed",
+          "by": "claude",
+          "note": "landed on main; the owner approved the merge and the production deploy together. The POST-DEPLOY check is recorded by the next sync"
+        }
+      ]
     }
   ],
   "history": [
@@ -17148,6 +17221,16 @@
       "at": "2026-12-23T05:39:42Z",
       "by": "claude",
       "note": "T-0311 landed on main. T-0310 moved to deployed: on main since 2026-12-06, and carried to production by the T-0311 deploy"
+    },
+    {
+      "at": "2026-12-23T06:26:37Z",
+      "by": "claude",
+      "note": "T-0312 created and implemented: false outages on the Game Server page. T-0310's frontend half (PR #92) merged and deployed"
+    },
+    {
+      "at": "2026-12-23T07:13:05Z",
+      "by": "claude",
+      "note": "T-0312 landed on main, for a production deploy the same day"
     }
   ]
 }

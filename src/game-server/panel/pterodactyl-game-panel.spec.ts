@@ -256,6 +256,18 @@ describe('PterodactylGamePanel', () => {
       expect(calls('')).toBe(1);
     });
 
+    // Remembering it for longer would let the connection close between two visits
+    // of the page, and opening a new one is what fails from production.
+    it('re-reads the record every time the page asks, to keep the connection open', async () => {
+      answer({ '': server(), '/websocket': CREDENTIALS });
+      const realNow = Date.now;
+      let skipped = 0;
+      jest.spyOn(Date, 'now').mockImplementation(() => realNow() + skipped);
+
+      for (skipped = 0; skipped <= 9_000; skipped += 3_000) await panel.snapshot();
+      expect(calls('')).toBe(4);
+    });
+
     it('does not remember a failure', async () => {
       fetchMock.mockRejectedValueOnce(new Error('offline'));
       await failure(panel.snapshot());
@@ -314,6 +326,59 @@ describe('PterodactylGamePanel', () => {
     it('reports a network failure as unreachable', async () => {
       fetchMock.mockRejectedValue(new TypeError('fetch failed'));
       expect((await failure(panel.snapshot())).failure).toBe('unreachable');
+    });
+
+    describe('before the connection opens', () => {
+      const fetchFailed = (cause: Error) => new TypeError('fetch failed', { cause });
+      const systemError = (code: string, syscall: string) =>
+        Object.assign(new Error(`${syscall} ${code}`), { code, syscall });
+
+      // Copied from what each version really throws when nobody answers.
+      const node26 = Object.assign(new Error('Connect Timeout Error'), {
+        code: 'UND_ERR_CONNECT_TIMEOUT',
+      });
+      const node24 = Object.assign(
+        new AggregateError([
+          systemError('ETIMEDOUT', 'connect'),
+          systemError('ENETUNREACH', 'connect'),
+        ]),
+        { code: 'ETIMEDOUT' },
+      );
+
+      it.each([
+        ['Node 26', node26],
+        ['Node 24', node24],
+      ])('starts over, however %s words it, within one deadline', async (_version, cause) => {
+        answer({ '/power': { status: 204 } });
+        for (let i = 0; i < 7; i++) fetchMock.mockRejectedValueOnce(fetchFailed(cause));
+
+        await panel.sendPowerSignal(GameServerPowerSignal.Restart);
+        expect(calls('/power')).toBe(8);
+        const inits = fetchMock.mock.calls.map(([, init]) => init as RequestInit);
+        expect(new Set(inits.map((init) => init.signal)).size).toBe(1);
+      });
+
+      it('gives up after eight tries', async () => {
+        fetchMock.mockRejectedValue(fetchFailed(node26));
+        expect((await failure(panel.snapshot())).failure).toBe('unreachable');
+        expect(fetchMock).toHaveBeenCalledTimes(8);
+      });
+
+      // The panel may already be acting on it, so a second one could reinstall twice.
+      it.each([
+        [
+          'the panel hanging up',
+          fetchFailed(Object.assign(new Error('closed'), { code: 'UND_ERR_SOCKET' })),
+        ],
+        ['a reset while waiting', fetchFailed(systemError('ECONNRESET', 'read'))],
+        ['a stall while waiting', fetchFailed(systemError('ETIMEDOUT', 'read'))],
+        ['the deadline', new DOMException('Timed out', 'TimeoutError')],
+        ['anything unexplained', new TypeError('fetch failed')],
+      ])('does not repeat a command after %s', async (_what, error) => {
+        fetchMock.mockRejectedValue(error);
+        expect((await failure(panel.reinstall())).failure).toBe('unreachable');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('reports an answer that is not JSON as unreachable', async () => {
