@@ -1,10 +1,10 @@
 {
   "version": 1,
   "project": "lords-dashboard-backend",
-  "lastSyncedCommit": "f5ce814ea5a3b71d08d2176245a5cf7cd976b17f",
-  "lastSyncedAt": "2026-12-06T18:50:17Z",
-  "notesForNextSession": "T-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92, to be merged together and deployed in one run; the follow-up sync records the deploy.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.",
-  "nextIdCounter": 311,
+  "lastSyncedCommit": "e2fc559a494c0266d94bb4b064adb88341dd905a",
+  "lastSyncedAt": "2026-12-23T05:39:42Z",
+  "notesForNextSession": "T-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 goes live with the T-0311 deploy, but its frontend half (PR #92) is still unmerged. Until that ships, staff cannot list the members the public roster hides, and a new mercenary's own sign-in ends on \"Member not found\". Nobody was affected on 2026-12-23: the live roster listed no mercenaries.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92, to be merged together and deployed in one run; the follow-up sync records the deploy.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.",
+  "nextIdCounter": 312,
   "connections": [],
   "tasks": [
     {
@@ -16865,7 +16865,7 @@
       "id": "T-0310",
       "title": "Keep mercenaries off the public roster, and let staff list who it hides",
       "summary": "Owner report 2026-12-06: banned, suspended, mercenary and applicant members must not be on the public roster nor have a public profile. Applicant, Pending, banned and running suspensions were already excluded by the public predicate behind every anonymous member surface (roster, profile, member gallery, avatar proxy, sitemap, crawler shell); Mercenary was not, so mercenaries were listed and indexable. The predicate now lives in src/members/public/public-listing.ts (UNLISTED_ROLES = Applicant + Mercenary, UNLISTED_STATUSES = Pending, the protected Mercenary rank via a correlated NOT EXISTS, plus bannedAt, a running suspension and soft-delete; the rank test exists because staff set rank and role independently, so a Member wearing the Mercenary rank would otherwise stay listed with \"Mercenary\" in the Rank column) and applyPublicPredicate delegates to whereListed. Because the roster staff moderate from is public, GET /members gains ?listing=listed|unlisted: whereUnlisted is NOT (...) of the same NULL-safe clauses with soft-delete outside the negation, so the two sides are exact complements and the SPA lists hidden members for staff without re-deriving the rule. A mercenary keeps every signed-in capability the matrix grants.",
-      "status": "review",
+      "status": "deployed",
       "type": "bug",
       "size": "M",
       "sizeWeight": 3,
@@ -16935,7 +16935,7 @@
       ],
       "lastTouchedCommit": "f5ce814ea5a3b71d08d2176245a5cf7cd976b17f",
       "createdAt": "2026-12-06T18:43:51Z",
-      "updatedAt": "2026-12-06T18:50:17Z",
+      "updatedAt": "2026-12-23T05:39:42Z",
       "history": [
         {
           "at": "2026-12-06T18:43:51Z",
@@ -16950,6 +16950,115 @@
           "to": "review",
           "by": "claude",
           "note": "implemented on fix/public-roster-visibility (f188b4d), PR #108; ships with frontend T-0317 (PR #92) in one deploy run"
+        },
+        {
+          "at": "2026-12-23T05:39:42Z",
+          "from": "review",
+          "to": "deployed",
+          "by": "claude",
+          "note": "on main since PR #108 (2026-12-06). That day's deploy (run 47689324568) did NOT carry it: it pulled :latest at 19:06:14Z and the image was only pushed at 19:08:00Z, so production kept running the 2026-09-25 API. It reaches production with the T-0311 deploy"
+        }
+      ]
+    },
+    {
+      "id": "T-0311",
+      "title": "Run the Holdfast server from the dashboard: start, stop, restart, reinstall",
+      "summary": "Owner request 2026-12-22: give admins the game server's controls, grantable to anyone through the permission matrix, behaving as they do on the hosting panel, with server configuration behind a permission of its own. New src/game-server/ module with three capabilities (control_game_server, reinstall_game_server, configure_game_server; Owner and Admin by default, never grantable to Applicant). GET /game-server is open to any of the three; POST /game-server/power and /reinstall each need their own. Everything Pterodactyl lives in src/game-server/panel/. Status comes from the server's event stream, held open only while someone is looking, because the panel caches its HTTP status for 20 seconds and a whole restart takes about 5; that slower status is the fallback, and the answer then says live=false. Which signals are offered and which are accepted come from one table (availableSignals), so Kill is only possible while the server is stopping. Actions are audited as game_server.*. Configured by GAME_PANEL_URL / _SERVER_ID / _API_KEY; without a key a simulated server stands in, except in production, where the page says it is not set up.",
+      "status": "deployed",
+      "type": "feature",
+      "size": "L",
+      "sizeWeight": 5,
+      "area": "game-server",
+      "feature": "server-controls",
+      "subfeature": "power-and-reinstall",
+      "repo": "",
+      "paths": [
+        "src/game-server/",
+        "src/common/enums/index.ts",
+        "src/config/configuration.ts",
+        "src/config/env.validation.ts",
+        "src/database/seeds/role-permissions.seed.ts",
+        "src/database/seeds/audit-actions.seed.ts",
+        "src/settings/settings.service.ts",
+        "src/main.ts",
+        "test/game-server.e2e-spec.ts",
+        "docker-compose.yml",
+        "docker-compose.prod.yml",
+        "deploy/README.md",
+        "deploy/env.production.template"
+      ],
+      "dependsOn": [],
+      "blocks": [
+        "lords-regiment-dashboard:T-0318"
+      ],
+      "questions": [],
+      "testPlan": [
+        {
+          "desc": "unit: the live feed, the panel client, the simulated server and the service -- signals per state, refusals worded for the reader, fallback to the slower status, a quiet connection checked before it is trusted, and the key never in a message or a log line",
+          "status": "passed"
+        },
+        {
+          "desc": "e2e: game-server.e2e-spec -- each capability opens its own endpoint and no other, 403 / 409 / 503 as documented, one audit row per action, and a 400 when granting any of the three to Applicant",
+          "status": "passed"
+        },
+        {
+          "desc": "against the real server: Stop, Start, Restart and a full reinstall pressed in the dashboard with the panel's own page open beside it. Each step showed within 0.5s of the panel. The installer took 65s, left the server off, and every config file was byte-identical afterwards",
+          "status": "passed"
+        },
+        {
+          "desc": "full suites green locally: lint:check, format:check, build, unit (59 suites / 1412 tests), e2e (11 suites / 227 tests)",
+          "status": "passed"
+        },
+        {
+          "desc": "POST-DEPLOY: the Game Server page names the server and its uptime counts up, with no notice that the live connection is down",
+          "status": "pending"
+        },
+        {
+          "desc": "POST-DEPLOY: Settings > Roles & Permissions lists the three game server rows, ticked for Owner and Admin only",
+          "status": "pending"
+        }
+      ],
+      "regressionRisk": [
+        {
+          "desc": "seedRolePermissions back-fills the three capabilities on the first deploy, so every Admin can stop and reinstall the live server from that moment. That is the request, but the owner may want to untick Reinstall for Admin straight away.",
+          "status": "open",
+          "notedAt": "2026-12-23T05:08:48Z"
+        },
+        {
+          "desc": "docker-compose.yml passes GAME_PANEL_MOCK by name alone and the prod overlay inherits it. Giving it a default there would put a simulated server in front of staff in production; main.ts warns at boot if that happens.",
+          "status": "open",
+          "notedAt": "2026-12-23T05:08:48Z"
+        },
+        {
+          "desc": "The live feed depends on the panel's event names and on sending the panel's own Origin header. If a panel upgrade changes either, the page falls back to a status up to 20s old and says so; it does not break.",
+          "status": "open",
+          "notedAt": "2026-12-23T05:08:48Z"
+        }
+      ],
+      "skippedByClaude": [
+        "Did not build the config editor: the owner is building it separately. configure_game_server is reserved for it and gates no endpoint yet; holding it only opens the page.",
+        "Did not add a confirmation to Stop or Restart, because the panel has none. Kill and Reinstall ask first, as they do there.",
+        "Did not set up production: GAME_PANEL_* must be added to the box's .env and docker-compose.prod.yml copied over by hand, or the page will say it is not set up (deploy/README, Game server controls).",
+        "Did not limit the panel key to the production box's IP. deploy/README says how, and how to use a panel user with fewer rights instead.",
+        "Did not show the server console: players' chat and addresses pass through it, and nobody asked for it."
+      ],
+      "lastTouchedCommit": "e2fc559a494c0266d94bb4b064adb88341dd905a",
+      "createdAt": "2026-12-23T05:08:48Z",
+      "updatedAt": "2026-12-23T05:39:42Z",
+      "history": [
+        {
+          "at": "2026-12-23T05:08:48Z",
+          "from": null,
+          "to": "review",
+          "by": "claude",
+          "note": "implemented and verified against the real server on feat/game-server-controls"
+        },
+        {
+          "at": "2026-12-23T05:39:42Z",
+          "from": "review",
+          "to": "deployed",
+          "by": "claude",
+          "note": "landed on main; the owner asked for the merge and the production deploy together. The POST-DEPLOY checks are recorded by the next sync"
         }
       ]
     }
@@ -17029,6 +17138,16 @@
       "at": "2026-12-06T18:43:51Z",
       "by": "claude",
       "note": "T-0310 created and implemented: Mercenary joins the public-listing exclusions; GET /members?listing= for staff; coupled with frontend T-0317"
+    },
+    {
+      "at": "2026-12-23T05:08:48Z",
+      "by": "claude",
+      "note": "T-0311 created and implemented: game server controls behind three new capabilities; coupled with frontend T-0318"
+    },
+    {
+      "at": "2026-12-23T05:39:42Z",
+      "by": "claude",
+      "note": "T-0311 landed on main. T-0310 moved to deployed: on main since 2026-12-06, and carried to production by the T-0311 deploy"
     }
   ]
 }

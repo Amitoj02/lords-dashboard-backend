@@ -13,6 +13,7 @@ import { DatabaseModule } from './database/database.module';
 import { DiscordModule } from './discord/discord.module';
 import { EventsModule } from './events/events.module';
 import { GalleryModule } from './gallery/gallery.module';
+import { GameServerModule } from './game-server/game-server.module';
 import { HealthModule } from './health/health.module';
 import { MedalsModule } from './medals/medals.module';
 import { MembersModule } from './members/members.module';
@@ -55,6 +56,8 @@ import { StorageModule } from './storage/storage.module';
     SettingsModule,
     DiscordModule,
     StorageModule,
+    // Start / stop / restart / reinstall for the Holdfast server (T-0311).
+    GameServerModule,
     // Crawler-facing HTML + the sitemap. Owns no data — it renders what the
     // public members/regiment services already return (T-0215).
     SeoModule,

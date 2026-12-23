@@ -462,6 +462,8 @@ ssh ovh-lords 'cd ~/lords && docker compose -f docker-compose.yml -f docker-comp
 | White screen after deploy | Cached `index.html`. Caddy sends `no-store`; check the Cloudflare Cache Rule bypasses `/` and `/index.html` |
 | Everyone shares one rate limit | The throttler reads `cf-connecting-ip`; check Caddy's `trusted_proxies` list is current (`cloudflare.com/ips-v4`) |
 | API can't reach the DB | `APP_DB_PASSWORD` changed after first boot — see the rotation note above |
+| Game Server page says it is not set up | All three `GAME_PANEL_*` values in `.env`, **and** a `docker-compose.prod.yml` recent enough to pass them in — see [Game server controls](#game-server-controls-t-0311) |
+| Game Server page says the credentials were rejected | The key was deleted on the panel, or its Allowed IPs no longer include this box |
 | Deploy dies at `pulling images`: `pull access denied for minio/minio` | The box's `docker-compose.prod.yml` predates T-0308 — sync it from `main`. MinIO's images are gone from Docker Hub, and only the `profiles: [dev]` version keeps `pull` away from them |
 
 ### Memory
@@ -560,6 +562,52 @@ policy.
 
 ---
 
+## Game server controls (T-0311)
+
+Staff can start, stop, restart and reinstall the Holdfast server from the
+dashboard. The API does it through the client API of the Pterodactyl panel that
+hosts the server, so it needs a key for that panel. Until it has one, the page says
+it is not set up and nothing else changes.
+
+**1 — make a key.** On the panel: Account → API → Create. Put this box's public IP
+in *Allowed IPs*, so that a leaked key is useless anywhere else. It is shown once.
+
+The key can do **everything its owner can** on that panel, files included. To hand
+the dashboard less than that, add a second panel account as a user of the server
+with only `websocket.connect`, `control.start`, `control.stop`, `control.restart`
+and `settings.reinstall`, and make the key from that account.
+
+**2 — put it on the box.** `lords-deploy` writes neither file, so do this by hand:
+
+```bash
+scp docker-compose.prod.yml ovh-lords:~/lords/     # from a checkout of main
+ssh ovh-lords
+nano ~/lords/.env                                  # GAME_PANEL_URL / _SERVER_ID / _API_KEY
+```
+
+`GAME_PANEL_SERVER_ID` is the last part of the server's address on the panel. Without
+the updated compose file the three values never reach the container, however
+correct `.env` is.
+
+**3 — deploy** as usual, or, if the images are already current:
+
+```bash
+cd ~/lords && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d api
+```
+
+**4 — check it.** Open Game Server in the dashboard. It should name the server and,
+if it is running, show its uptime counting up. If it says the live connection is
+down, the API reached the panel but not the machine the server runs on, and is using
+the panel's slower status instead.
+
+Who may use it is decided in Settings → Roles & Permissions, by three separate
+capabilities: `control_game_server`, `reinstall_game_server` and
+`configure_game_server`. Owner and Admin hold all three by default; none of them can
+be granted to Applicant, because that is every signed-in Discord user. Every action
+is in the audit log under `game_server.*`.
+
+---
+
 ## Rotating secrets
 
 | Secret | Effect | How |
@@ -567,6 +615,7 @@ policy.
 | `JWT_SECRET` | Everyone signs in again. Annoying, not destructive. | Edit `.env`, `up -d` |
 | `APP_DB_PASSWORD` | See the `ALTER USER` note above — `.env` alone is not enough | SQL, then `.env`, then `up -d` |
 | R2 tokens | Create the new token first; keys take up to a minute to propagate | R2 dashboard, then `.env` |
+| `GAME_PANEL_API_KEY` | None if the new key is in place before the old one is deleted | Panel → Account → API, then `.env`, then `up -d api` |
 | `ENCRYPTION_KEY` | **ONE-WAY DOOR — see below** | Don't |
 
 `ENCRYPTION_KEY` has no key id or version in the transformer, so there is no way

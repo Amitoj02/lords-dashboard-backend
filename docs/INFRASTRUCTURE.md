@@ -45,6 +45,7 @@ seven nights of silent failure that preceded it.
 | **GHCR** | Private container images `lords-api`, `lords-web` | `~/.docker/config.json` on the box (PAT with `read:packages`) | Free |
 | **GitHub Actions** | Builds images on merge; deploys on manual trigger | `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` in the `production` environment | Free |
 | **Discord** | Identity provider (OAuth2) + the Quartermaster bot | `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` in `~/lords/.env` | Free |
+| **Game server host** | Runs the Holdfast server on a Pterodactyl panel; the dashboard starts, stops, restarts and reinstalls it | `GAME_PANEL_API_KEY` in `~/lords/.env` | Billed by the host |
 
 **Host:** OVH VPS-1 · Debian 13 · 2 vCore / 4 GB / 40 GB NVMe
 **Access:** `ssh ovh-lords` (user `deploy`; root login and password auth disabled)
@@ -300,6 +301,7 @@ Where each secret lives, and what it can do if leaked. **No values here.**
 | `MIGRATE_DB_PASSWORD` | `~/lords/.env` | DDL on one schema | ✅ same |
 | `DISCORD_CLIENT_SECRET` | `~/lords/.env` | Impersonate the OAuth app | ✅ Discord portal |
 | `DISCORD_BOT_TOKEN` | `~/lords/.env` | Act as the bot in the guild | ✅ Discord portal |
+| `GAME_PANEL_API_KEY` | `~/lords/.env` | Everything its owner can do on the panel: power, files, reinstall | ✅ panel → Account → API |
 | R2 media token | `~/lords/.env` | Read/write `lords-media` only | ✅ R2 dashboard |
 | R2 backups token | `~/.config/rclone/rclone.conf` | Read/write `lords-backups` only | ✅ R2 dashboard |
 | GHCR PAT | `~/.docker/config.json` | Pull private images | ✅ GitHub settings |

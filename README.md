@@ -83,13 +83,14 @@ Picture a regular week in a Holdfast regiment, and this is the software undernea
 - **Rank means something.** The seeded ladder runs twelve deep — General, Colonel, Major, Captain, Lieutenant, Sergeant, Corporal, Private First Class, Private, Recruit, Mercenary, Applicant — and each rung can be wired to a Discord role, so a promotion in the dashboard becomes a role change in the Discord server without anyone editing the member list by hand. Medals work the same way, with their own catalogue and precedence order.
 - **Events are the point of the whole thing.** An officer schedules a line battle with a timezone-correct start, a recurrence cadence, platform tags and a game-server password. Members RSVP; reminders fire at the lead times the officer chose; the password is encrypted at rest and revealed only to people who actually said they were coming.
 - **Afterwards, the clips.** Members submit screenshots, videos and YouTube/Medal.tv links to a gallery that moderators approve, tag and curate. Uploads go straight from the browser to object storage — the API only signs the request.
+- **The server itself needs looking after.** Whoever runs it can start, stop, restart or reinstall the regiment's Holdfast server from the dashboard, watching its live state, without being given a login for the host. Each of those powers is granted separately.
 - **And somebody has to be accountable for it.** Every consequential action lands in an append-only audit ledger with actor, target, severity and a before/after snapshot, filterable and exportable as CSV. Members can export their own data and delete their own account, unassisted.
 
-Everything above is gated by a **capability matrix** — 14 capabilities across 6 roles, stored in the database and editable from the admin UI, so the regiment can decide for itself whether a Sergeant may moderate the gallery.
+Everything above is gated by a **capability matrix** — 17 capabilities across 6 roles, stored in the database and editable from the admin UI, so the regiment can decide for itself whether a Sergeant may moderate the gallery.
 
 ### Modules
 
-Eighteen controllers, all under the global `api` prefix. The table below is one row per _module_: **Authz** owns no routes at all (it is the guard everything else leans on), **Gallery** contributes three (the feed, a nested `media` resolver and the link-unfurl share shell), **Members** two (the authenticated roster and a separate anonymous one), and **SEO** two (the crawler shells and `/sitemap.xml`).
+Nineteen controllers, all under the global `api` prefix. The table below is one row per _module_: **Authz** owns no routes at all (it is the guard everything else leans on), **Gallery** contributes three (the feed, a nested `media` resolver and the link-unfurl share shell), **Members** two (the authenticated roster and a separate anonymous one), and **SEO** two (the crawler shells and `/sitemap.xml`).
 
 | Module                 | Directory                    | What it provides                                                                                                                                           |
 | ---------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -103,6 +104,7 @@ Eighteen controllers, all under the global `api` prefix. The table below is one 
 | **Regiments**          | `src/regiments/`             | The three public, unauthenticated reads: regiment profile + presentation slice, legal documents, landing-page statistics                                   |
 | **Settings**           | `src/settings/`              | Control panel: regiment profile, first-run setup, the editable authorization matrix, public presentation, legal documents, Owner-only dissolve             |
 | **Discord**            | `src/discord/`               | The Lord Adjutant bot's control plane: connection status, guild role list, settings, full resync, bulk re-link progress, the bot-operations ledger         |
+| **Game server**        | `src/game-server/`           | Live status, start / stop / restart / kill and reinstall for the Holdfast server, through the Pterodactyl panel hosting it. Owns no tables                 |
 | **Storage**            | `src/storage/`               | Presigned upload issuance and the per-target policy the client reads for hints                                                                             |
 | **SEO**                | `src/seo/`                   | Owns no data: crawler-facing HTML for the roster and public profiles, plus `/sitemap.xml`, rendered from the same predicate the JSON uses                  |
 | **Audit**              | `src/audit/`                 | Append-only ledger with actor/target/severity and before-after snapshots, filterable and CSV-exportable                                                    |
@@ -207,13 +209,14 @@ Joi validates the whole environment at boot with `abortEarly: false`, so a missi
 
 **Two global guards**, in order: `JwtAuthGuard` (everything is protected; `@Public()` opts out), then `GuildGateGuard` (an optional Discord-guild-membership gate; `@AllowWhenGated()` opts out). Specific rights are then declared per route with `@RequireCapability()`. Note that `@Public()` is read by **both** guards, so marking a route public exempts it from the guild gate as well — correct on an anonymous surface, wrong on a route that also serves members, which is one reason the public roster and profiles live in their own controller rather than behind a flag on the authenticated one.
 
-**Capabilities, not roles.** Six roles — `Owner, Admin, Moderator, Member, Mercenary, Applicant` — mapped to 14 capabilities in the per-regiment `role_permissions` table, editable at runtime from the admin UI:
+**Capabilities, not roles.** Six roles — `Owner, Admin, Moderator, Member, Mercenary, Applicant` — mapped to 17 capabilities in the per-regiment `role_permissions` table, editable at runtime from the admin UI:
 
 ```
 manage_settings        manage_roles          view_audit_log         edit_ranks_medals
 manage_applications    manage_events         view_gallery           moderate_gallery
 reveal_event_passwords submit_to_gallery     rsvp_to_events         view_members_directory
 apply_to_join          manage_regiment_details
+control_game_server    reinstall_game_server configure_game_server
 ```
 
 Two independent safety rails sit on the editable matrix. `assertGovernable()` is the **governance floor**: the Owner role can never lose `manage_settings` + `manage_roles`, and some role must always retain `manage_settings`, so a regiment cannot lock itself out of its own control panel. Separately, a set of privileged capabilities can never be granted to **Applicant**, because Applicant is the implicit role of every signed-in identity with no roster row — granting it a management right would hand that right to the entire internet.
@@ -376,8 +379,13 @@ The **`Recruit` rank is protected**: `PATCH` refuses a rename and `DELETE` refus
 | POST           | `/storage/uploads` (30/min) · GET `/storage/policy`                                         | per-target capability                                                       |
 | GET/POST/PATCH | `/discord/connection`, `/verify-connection`, `/settings`, `/resync`, `/operations`, `/bind` | `manage_settings`                                                           |
 | GET            | `/discord/status`                                                                           | Owner, Admin or Moderator                                                   |
+| GET            | `/game-server` (1200/min)                                                                   | any of the three `*_game_server` capabilities. Polled by the page           |
+| POST           | `/game-server/power` — `start` \| `stop` \| `restart` \| `kill`                             | `control_game_server`. 409 when the server cannot take that signal          |
+| POST           | `/game-server/reinstall`                                                                    | `reinstall_game_server`. Can delete or modify the server's files            |
 
 `manage_regiment_details` is a **publishing** right, deliberately separate from `manage_settings` — it is the copy the whole internet sees, so it can be delegated to whoever writes it without also handing over the permission matrix and the bot configuration.
+
+The game server's three capabilities are separate for the same reason: running an event night needs the power buttons, not the installer or the configuration files. `configure_game_server` is reserved for the config editor and gates nothing yet.
 
 </details>
 
@@ -558,6 +566,7 @@ src/
 ├── audit/                    # append-only ledger (@Global)
 ├── members/  applications/  ranks/  medals/  regiments/  settings/
 ├── events/   gallery/       discord/  storage/
+├── game-server/              # Holdfast server controls; everything Pterodactyl stays in panel/
 ├── seo/                      # crawler HTML + sitemap.xml, rendered from the public projection
 └── health/                   # liveness + readiness probes
 ```

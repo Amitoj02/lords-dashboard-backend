@@ -51,6 +51,11 @@ const PRIVILEGED_CAPABILITIES: ReadonlySet<Capability> = new Set([
   Capability.ManageEvents,
   Capability.ModerateGallery,
   Capability.RevealEventPasswords,
+  // Every signed-in Discord user is an Applicant. None of them should be able to
+  // take the regiment's server down mid-event, let alone reinstall it (T-0311).
+  Capability.ControlGameServer,
+  Capability.ReinstallGameServer,
+  Capability.ConfigureGameServer,
 ]);
 
 /** Editable keys that live on the regiment row (identity/branding/Discord invite). */

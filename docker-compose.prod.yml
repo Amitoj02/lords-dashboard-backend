@@ -193,6 +193,11 @@ services:
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
       # Optional YouTube Data API key for gallery link enrichment.
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      # Game server controls (T-0311). Optional: with any of the three missing, the
+      # Game Server page says it is not set up and everything else works as normal.
+      GAME_PANEL_URL: ${GAME_PANEL_URL:-}
+      GAME_PANEL_SERVER_ID: ${GAME_PANEL_SERVER_ID:-}
+      GAME_PANEL_API_KEY: ${GAME_PANEL_API_KEY:-}
 
   web:
     image: ghcr.io/amitoj02/lords-web:${WEB_IMAGE_TAG:-latest}
