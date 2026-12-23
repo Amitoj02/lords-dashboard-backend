@@ -138,4 +138,22 @@ export const envValidationSchema = Joi.object({
   // YOUTUBE_API_KEY enables YouTube Data API enrichment (canonical title +
   // duration) for gallery links; without it the static i.ytimg thumbnail is used.
   YOUTUBE_API_KEY: Joi.string().allow('').default(''),
+
+  // Game server controls (T-0311) — the Pterodactyl panel hosting the Holdfast
+  // server. All optional: with any of the three missing the API boots normally and
+  // the Game Server page reports that it is not set up. Only the FORMAT is checked
+  // here, which catches the easy mistake of pasting the server's whole address
+  // into GAME_PANEL_SERVER_ID.
+  GAME_PANEL_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .allow('')
+    .default(''),
+  GAME_PANEL_SERVER_ID: Joi.string()
+    .pattern(/^[0-9a-fA-F-]{8,36}$/)
+    .allow('')
+    .default(''),
+  GAME_PANEL_API_KEY: Joi.string().allow('').default(''),
+  // Left optional (no default) so the effective value is computed in
+  // configuration.ts: ON when no key is set, except in production.
+  GAME_PANEL_MOCK: Joi.boolean(),
 });

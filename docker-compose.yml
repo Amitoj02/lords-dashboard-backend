@@ -125,6 +125,15 @@ services:
       S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-http://localhost:9100/lords-media}
       # Optional YouTube Data API key for gallery link enrichment (see .env.example).
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      # Game server controls: the Pterodactyl panel hosting the Holdfast server.
+      # Without a key the API simulates a server in dev and reports the feature as
+      # not set up in prod. GAME_PANEL_MOCK is passed by name alone, so that when it
+      # is unset it stays unset and the API decides; a default written here would be
+      # inherited by the prod overlay and could put a pretend server in front of staff.
+      GAME_PANEL_URL: ${GAME_PANEL_URL:-}
+      GAME_PANEL_SERVER_ID: ${GAME_PANEL_SERVER_ID:-}
+      GAME_PANEL_API_KEY: ${GAME_PANEL_API_KEY:-}
+      GAME_PANEL_MOCK:
     healthcheck:
       test:
         ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:3000/api/health']

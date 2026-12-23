@@ -439,6 +439,9 @@ Capabilities & **default grants** (Owner column is locked = always granted):
 | View members directory | ✔ | ✔ | ✔ | ✔ | ✔ | |
 | Apply to join | | | | | | ✔ |
 | Manage regiment details | ✔ | ✔ | | | | |
+| Control game server | ✔ | ✔ | | | | |
+| Reinstall game server | ✔ | ✔ | | | | |
+| Configure game server | ✔ | ✔ | | | | |
 
 > ⚠️ Stricter than the coarse `isAdmin` tier: **View audit log** and **Edit ranks & medals** are
 > Owner+Admin **only** (Moderator excluded); **Manage settings** is Owner only. Enforce from this table,
@@ -455,6 +458,14 @@ Capabilities & **default grants** (Owner column is locked = always granted):
 > ownership right: it governs the landing/sign-in presentation and the three legal documents — the copy
 > the whole internet sees — and deliberately grants nothing else. It is separate from **Manage settings**
 > so the person who writes the copy does not also receive the permission matrix or the Discord binding.
+
+> **The three game server capabilities** (T-0311) are separate powers, not levels: none implies another,
+> and any one of them is enough to *see* the server. **Control** is start / stop / restart, and kill once
+> the server is already stopping. **Reinstall** can delete or modify the server's files. **Configure** is
+> reserved for the config editor and gates no endpoint yet. None can be granted to `Applicant`. The
+> feature has no tables: the hosting panel holds the server's state, and `audit_log_entries` holds what
+> staff did to it, as `game_server.*`.
+
 > Adding a capability needs no migration: `capability` is `varchar(60)`, and
 > `seedRolePermissions` is tier 1 but insert-only per row, so the new default grants back-fill onto a
 > live database while every admin edit survives untouched.

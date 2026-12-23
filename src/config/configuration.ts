@@ -29,6 +29,7 @@ export interface AppConfig {
   storage: StorageConfig;
   integrations: IntegrationsConfig;
   gallery: GalleryConfig;
+  gameServer: GameServerConfig;
 }
 
 export interface DatabaseConfig {
@@ -131,6 +132,29 @@ export interface GalleryConfig {
 }
 
 /**
+ * The hosting panel (Pterodactyl) that runs the regiment's Holdfast server
+ * (T-0311). Optional as a block: the API boots without it and the Game Server
+ * page says it has not been set up.
+ */
+export interface GameServerConfig {
+  /** Where the panel lives, e.g. `https://panel.example.com`. No trailing slash. */
+  panelUrl: string;
+  /** The server's id on that panel: the last part of its address in the browser. */
+  serverId: string;
+  /**
+   * A CLIENT API key (`ptlc_…`, from the panel's Account → API page). It carries
+   * everything its owner can do on that panel, so it stays inside this process:
+   * it is never logged and never reaches the browser.
+   */
+  apiKey: string;
+  /**
+   * When true, an in-process stand-in simulates the server (see MockGamePanel),
+   * so the page can be built and tested without a real one.
+   */
+  mock: boolean;
+}
+
+/**
  * The view-hash key: the explicit secret when one is configured, otherwise a
  * one-way derivation from `ENCRYPTION_KEY`.
  *
@@ -230,6 +254,15 @@ export default (): AppConfig => {
     },
     gallery: {
       viewHashSecret: viewHashSecret(),
+    },
+    gameServer: {
+      panelUrl: (process.env.GAME_PANEL_URL ?? '').trim().replace(/\/+$/, ''),
+      serverId: (process.env.GAME_PANEL_SERVER_ID ?? '').trim(),
+      apiKey: (process.env.GAME_PANEL_API_KEY ?? '').trim(),
+      // Default the mock ON only when there is no key, and never in production:
+      // there, a missing key must read as "not set up" rather than show staff a
+      // pretend server that looks healthy whatever the real one is doing.
+      mock: toBool(process.env.GAME_PANEL_MOCK, !isProd && !process.env.GAME_PANEL_API_KEY),
     },
   };
 };

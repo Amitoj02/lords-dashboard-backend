@@ -177,6 +177,26 @@ const ACTIONS = [
     label: 'Bulk Discord role re-link cancelled',
     defaultSeverity: AuditSeverity.Warn,
   },
+  // Game server controls (T-0311). Starting is Info; everything that can throw
+  // players off the server is Warn, because "who took it down?" is the question
+  // this ledger will be asked.
+  { code: 'game_server.start', label: 'Game server started', defaultSeverity: AuditSeverity.Info },
+  { code: 'game_server.stop', label: 'Game server stopped', defaultSeverity: AuditSeverity.Warn },
+  {
+    code: 'game_server.restart',
+    label: 'Game server restarted',
+    defaultSeverity: AuditSeverity.Warn,
+  },
+  {
+    code: 'game_server.kill',
+    label: 'Game server forcibly stopped',
+    defaultSeverity: AuditSeverity.Warn,
+  },
+  {
+    code: 'game_server.reinstall',
+    label: 'Game server reinstalled',
+    defaultSeverity: AuditSeverity.Warn,
+  },
 ];
 
 export async function seedAuditActions(ds: DataSource): Promise<void> {

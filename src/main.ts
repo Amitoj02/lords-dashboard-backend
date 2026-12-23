@@ -41,6 +41,14 @@ async function bootstrap(): Promise<void> {
         'announcements are no-ops until a real DISCORD_BOT_TOKEN is provisioned.',
     );
   }
+  // Not an auth bypass either, but it is a page of invented facts: staff would see
+  // a healthy server, and pressing Stop would report success and stop nothing.
+  if (env === 'production' && config.get('gameServer', { infer: true }).mock) {
+    logger.warn(
+      'The GAME SERVER panel is MOCKED in production (GAME_PANEL_MOCK=true): the Game ' +
+        'Server page shows a simulated server and its buttons do nothing real.',
+    );
+  }
 
   const apiPrefix = config.get('apiPrefix', { infer: true });
   const port = config.get('port', { infer: true });

@@ -412,6 +412,25 @@ describe('SettingsService', () => {
       expect(audit.record).not.toHaveBeenCalled();
     });
 
+    // Every signed-in Discord user is an Applicant, so any of these on that role
+    // would let a stranger take the regiment's server down (T-0311).
+    it.each([
+      Capability.ControlGameServer,
+      Capability.ReinstallGameServer,
+      Capability.ConfigureGameServer,
+    ])('REJECTS granting %s to the Applicant role', async (capability) => {
+      permissionRepo.find.mockResolvedValue(ownerCoreRows());
+
+      await expect(
+        service.updatePermissions(
+          user(),
+          { changes: [{ role: MemberRole.Applicant, capability, granted: true }] },
+          null,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(permissionRepo.save).not.toHaveBeenCalled();
+    });
+
     it('ALLOWS a benign grant (ModerateGallery → Member): persists, invalidates, audits', async () => {
       permissionRepo.find.mockResolvedValue(ownerCoreRows());
       // The write runs inside a transaction; wire the manager repo so we can

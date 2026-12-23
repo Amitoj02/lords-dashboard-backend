@@ -362,4 +362,68 @@ export enum Capability {
    * matrix or the Discord bot configuration.
    */
   ManageRegimentDetails = 'manage_regiment_details',
+  /**
+   * Start, stop and restart the regiment's Holdfast server (T-0311). Day-to-day
+   * operation, so it can be handed to whoever runs the events without also
+   * handing over either of the two below.
+   */
+  ControlGameServer = 'control_game_server',
+  /**
+   * Re-run the game server's installer. Split from ControlGameServer because it
+   * is the one action that can delete or modify files on the server: granting
+   * someone the power buttons must not quietly grant this too.
+   */
+  ReinstallGameServer = 'reinstall_game_server',
+  /**
+   * Change the game server's configuration files. RESERVED: no endpoint consumes
+   * it yet, because the config editor that will is being built separately. It
+   * exists now so the editor arrives behind a permission of its own rather than
+   * borrowing ControlGameServer, and so it can be assigned ahead of time.
+   */
+  ConfigureGameServer = 'configure_game_server',
+}
+
+/**
+ * The state of the game server's process, exactly as the hosting panel names it
+ * (T-0311). These strings arrive on the wire from the panel; do not rename them.
+ */
+export enum GameServerState {
+  Offline = 'offline',
+  Starting = 'starting',
+  Running = 'running',
+  Stopping = 'stopping',
+}
+
+/** The signals the hosting panel accepts. Wire values, so do not rename them. */
+export enum GameServerPowerSignal {
+  Start = 'start',
+  Stop = 'stop',
+  Restart = 'restart',
+  /** Forcibly ends the process. Only ever offered while the server is stopping. */
+  Kill = 'kill',
+}
+
+/**
+ * What the panel says about the server as a whole, as opposed to its process.
+ * Everything except `ready` and `reinstall_failed` means the panel is refusing
+ * commands, so every control is unavailable until it clears.
+ */
+export enum GameServerCondition {
+  Ready = 'ready',
+  Installing = 'installing',
+  InstallFailed = 'install_failed',
+  ReinstallFailed = 'reinstall_failed',
+  Suspended = 'suspended',
+  Maintenance = 'maintenance',
+  Transferring = 'transferring',
+  RestoringBackup = 'restoring_backup',
+}
+
+/** Whether the dashboard can currently see the game server at all. */
+export enum GameServerAvailability {
+  Available = 'available',
+  /** No panel credentials on this deployment, so there is nothing to talk to. */
+  NotConfigured = 'not_configured',
+  /** Credentials are set, but the panel did not give a usable answer. */
+  Unavailable = 'unavailable',
 }

@@ -37,6 +37,11 @@ const MATRIX: Record<Capability, MemberRole[]> = {
   // is a publishing right, not an ownership right, so it deliberately does NOT
   // widen ManageSettings and can be granted onward from the admin matrix.
   [Capability.ManageRegimentDetails]: ADMINS,
+  // Game server (T-0311). Three switches rather than one, so the power buttons
+  // can be granted to event staff without the installer or the config editor.
+  [Capability.ControlGameServer]: ADMINS,
+  [Capability.ReinstallGameServer]: ADMINS,
+  [Capability.ConfigureGameServer]: ADMINS,
 };
 
 /**
