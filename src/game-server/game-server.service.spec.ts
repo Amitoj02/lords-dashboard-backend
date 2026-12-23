@@ -158,6 +158,16 @@ describe('GameServerService', () => {
       expect(warn).toHaveBeenCalledTimes(2);
     });
 
+    it('logs why, which fetch keeps in the error beneath its own', async () => {
+      const cause = Object.assign(new Error('Timed out'), { code: 'UND_ERR_CONNECT_TIMEOUT' });
+      const error = new TypeError('fetch failed', { cause });
+      panel.snapshot.mockRejectedValue(new GamePanelError('unreachable', 'No answer.', error));
+      await service.getStatus();
+      expect(warn).toHaveBeenCalledWith(
+        'Game panel unreachable: No answer. (fetch failed: UND_ERR_CONNECT_TIMEOUT)',
+      );
+    });
+
     it('does not hide a bug behind "unavailable"', async () => {
       panel.snapshot.mockRejectedValue(new TypeError('oops'));
       await expect(service.getStatus()).rejects.toThrow(TypeError);
