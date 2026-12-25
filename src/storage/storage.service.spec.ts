@@ -71,6 +71,10 @@ describe('StorageService', () => {
       );
       expect(ticket.uploadUrl).toContain('http://localhost:9100/lords-media/');
       expect(ticket.uploadUrl).toContain('X-Amz-Signature'); // a real presigned URL
+      // What the store compares with the upload, so neither its size nor its type can change.
+      expect(new URL(ticket.uploadUrl).searchParams.get('X-Amz-SignedHeaders')).toBe(
+        'content-length;content-type;host',
+      );
       expect(ticket.publicUrl).toBe(`http://localhost:9100/lords-media/${ticket.key}`);
       expect(ticket.requiredContentType).toBe('image/png');
     });

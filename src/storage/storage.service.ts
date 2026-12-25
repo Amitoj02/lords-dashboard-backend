@@ -267,7 +267,8 @@ export class StorageService {
 
     // Sign the exact Content-Length as well as the Content-Type: because both are
     // signed headers, the client must PUT exactly `sizeBytes` bytes of this type —
-    // it cannot swap in a larger body to bypass the (already validated) size cap.
+    // it cannot swap in a larger body to bypass the (already validated) size cap. The SDK
+    // leaves the type out of the signature unless `signableHeaders` names it.
     const uploadUrl = await getSignedUrl(
       this.s3,
       new PutObjectCommand({
@@ -276,7 +277,10 @@ export class StorageService {
         ContentType: contentType,
         ContentLength: dto.sizeBytes,
       }),
-      { expiresIn: this.cfg.presignExpirySeconds },
+      {
+        expiresIn: this.cfg.presignExpirySeconds,
+        signableHeaders: new Set(['content-type']),
+      },
     );
 
     return {
