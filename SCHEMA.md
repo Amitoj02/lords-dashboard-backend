@@ -1061,8 +1061,8 @@ the session.
    member or seeded owner), load it and bump `last_seen_at`. Otherwise the session is identity-only —
    the frontend routes such users to `/apply`. No member row is created here.
 6. Issue a **JWT** `{ sub: identity.id, mid: member?.id ?? null, did: discord_user_id, role, rid:
-   regiment_id }`; redirect to `FRONTEND_AUTH_SUCCESS_REDIRECT` with a short-lived handoff (or set an
-   httpOnly cookie).
+   regiment_id }`; redirect to `FRONTEND_AUTH_SUCCESS_REDIRECT` with it in the URL fragment. The API
+   takes it from the `Authorization` header only.
 
 ### Endpoints (this phase)
 

@@ -203,7 +203,7 @@ Joi validates the whole environment at boot with `abortEarly: false`, so a missi
 
 **Identity vs. membership.** `discord_identities` is the canonical account record, created on first sign-in. A `members` row — the roster — is created **only when someone applies and is approved**, never on sign-in, so casual logins never pollute the roster. An identity with no linked member gets an identity-only session and the SPA routes it to `/apply`.
 
-**Token handoff.** The JWT is delivered both as an httpOnly `access_token` cookie **and** in the redirect **URL fragment**. A fragment is never sent to a server, so the token stays out of edge access logs and out of the `Referer` header.
+**Token handoff.** The JWT is delivered in the redirect **URL fragment**. A fragment is never sent to a server, so the token stays out of edge access logs and out of the `Referer` header. The API takes it from the `Authorization` header only, never from a cookie: a browser adds cookies to a request by itself, whichever page has started it.
 
 **Fresh authority on every request.** `JwtStrategy` trusts the token only for its stable `sub` / `did` claims and re-resolves role, regiment and member id from the database per request, rejecting any token issued before the identity's session cutoff — which `POST /auth/logout` advances, killing concurrent tokens. A demotion takes effect on the next request, not the next login.
 
