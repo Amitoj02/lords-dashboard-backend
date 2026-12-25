@@ -15,7 +15,7 @@ that will cost you an afternoon if nobody warns you.
 | | Repo | Stack | Dev server |
 |---|---|---|---|
 | **API** | `lords-dashboard-backend` (this one) | NestJS 11 · TypeORM · MySQL 8.4 | `http://localhost:3000/api` |
-| **SPA** | `lords-regiment-dashboard` | Angular 19 (NgModule, `standalone: false`) · Bootstrap 5.3 | `http://localhost:4200` |
+| **SPA** | `lords-regiment-dashboard` | Angular 22 (NgModule, `standalone: false`) · Bootstrap 5.3 | `http://localhost:4200` |
 
 They are expected to sit **side by side**:
 

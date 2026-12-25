@@ -45,7 +45,7 @@ seven nights of silent failure that preceded it.
 | **GHCR** | Private container images `lords-api`, `lords-web` | `~/.docker/config.json` on the box (PAT with `read:packages`) | Free |
 | **GitHub Actions** | Builds images on merge; deploys on manual trigger | `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` in the `production` environment | Free |
 | **Discord** | Identity provider (OAuth2) + the Quartermaster bot | `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` in `~/lords/.env` | Free |
-| **Game server host** | Runs the Holdfast server on a Pterodactyl panel; the dashboard starts, stops, restarts and reinstalls it | `GAME_PANEL_API_KEY` in `~/lords/.env` | Billed by the host |
+| **Game server host** | Runs the Holdfast server on a Pterodactyl panel; the dashboard starts, stops, restarts and reinstalls it, and reads its config files. It changes them only while `GAME_PANEL_CONFIG_WRITES=true` | `GAME_PANEL_API_KEY` in `~/lords/.env` | Billed by the host |
 
 **Host:** OVH VPS-1 · Debian 13 · 2 vCore / 4 GB / 40 GB NVMe
 **Access:** `ssh ovh-lords` (user `deploy`; root login and password auth disabled)
@@ -151,8 +151,21 @@ app mutation → DiscordSyncService.enqueue*   (best-effort, post-commit, never 
 **There is no webhook anywhere.** Every outbound message leaves through the bot
 — `sendChannelMessage` for a channel post, `sendDirectMessage` for a DM — so a
 single bot token is the only Discord write credential, and every message is
-retried, rate-limited and audited by the same outbox. Verified: `grep -rni
-webhook src/` returns **zero** matches.
+retried, rate-limited and audited by the same outbox. The webhooks that
+`src/game-server/` mentions belong to the game: they are settings inside its config
+files, and the game server posts to them, not this API.
+
+**A change to a game server config**
+
+```
+browser → API: "put this saved version on the server"
+        → the version is in MySQL first, encrypted
+        → API → hosting panel (HTTPS, GAME_PANEL_API_KEY) → game server's disk
+        → API reads the file back and compares every byte
+```
+
+Refused while `GAME_PANEL_CONFIG_WRITES` is not `true`. A config takes effect when the
+game server starts the next time, never by itself.
 
 ---
 
@@ -294,7 +307,7 @@ Where each secret lives, and what it can do if leaked. **No values here.**
 
 | Secret | Location | Blast radius | Rotatable? |
 |---|---|---|---|
-| `ENCRYPTION_KEY` | `~/lords/.env` | Decrypts stored Discord tokens + event passwords | ❌ **ONE-WAY DOOR** — see below |
+| `ENCRYPTION_KEY` | `~/lords/.env` | Decrypts stored Discord tokens, event passwords and every version of the game server's config files, with the passwords and webhooks in them | ❌ **ONE-WAY DOOR** — see below |
 | `JWT_SECRET` | `~/lords/.env` | Mint any session | ✅ everyone re-signs in |
 | `DB_PASSWORD` (root) | `~/lords/.env` | Full DB | ✅ `ALTER USER` + `.env` |
 | `APP_DB_PASSWORD` | `~/lords/.env` | DML on one schema | ✅ `ALTER USER` + `.env` |
@@ -310,8 +323,9 @@ Where each secret lives, and what it can do if leaked. **No values here.**
 
 **`ENCRYPTION_KEY` cannot be rotated.** The transformer carries no key id or
 version, so there is no way to decrypt existing ciphertext with a new key —
-rotating it makes every stored Discord refresh token and event password
-permanently unreadable. Back it up somewhere you will still have in a year.
+rotating it makes every stored Discord refresh token, event password and version
+of the game server's config files permanently unreadable. The files on the game
+server itself are not affected. Back it up somewhere you will still have in a year.
 Making this rotatable is tracked as an open regression risk (T-0002#0).
 
 ### The CI deploy key is deliberately near-useless
