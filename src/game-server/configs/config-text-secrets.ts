@@ -44,7 +44,15 @@ const WHOLE_OR_DAMAGED_MARK = /KEPT-VALUE-(?:[\w-]{16})?/g;
 
 /** Shorter values are ordinary words and numbers too often to be hidden in other lines. */
 const SHORTEST_HIDDEN_ELSEWHERE = 6;
-const NONE: ReadonlySet<string> = new Set();
+
+/** Passwords and webhooks from other texts, such as those that were replaced. */
+export interface FormerPasswords {
+  /** Those that the server has or had. */
+  onServer: ReadonlySet<string>;
+  /** Those that somebody typed into a draft. */
+  typed: ReadonlySet<string>;
+}
+const NONE: FormerPasswords = { onServer: new Set(), typed: new Set() };
 
 function isMark(value: string): boolean {
   return /^KEPT-VALUE-[\w-]{16}$/.test(value);
@@ -172,17 +180,20 @@ class ValueFinder {
   }
 
   /** The length of the longest value that stands there, or 0. */
-  private lengthAt(text: string, at: number): number {
+  private lengthAt(text: string, at: number, cuts: Uint8Array): number {
     const lengths = this.lengths.get(text.slice(at, at + SHORTEST_HIDDEN_ELSEWHERE)) ?? [];
-    const fits = lengths.filter((length) => at + length <= text.length);
+    const fits = lengths.filter((length) => at + length <= text.length && !cuts[at + length]);
     return fits.find((length) => this.values.has(text.slice(at, at + length))) ?? 0;
   }
 
-  piecesIn(text: string): Piece[] {
+  /** Leaves out what would cover only a part of one of the `whole` pieces. */
+  piecesIn(text: string, whole: readonly Piece[] = []): Piece[] {
     const found: Piece[] = [];
     if (this.values.size === 0) return found;
+    const cuts = new Uint8Array(text.length + 1);
+    for (const { start, end } of whole) cuts.fill(1, start + 1, end);
     for (let start = 0; start < text.length; start++) {
-      const length = this.lengthAt(text, start);
+      const length = cuts[start] ? 0 : this.lengthAt(text, start, cuts);
       if (length > 0) found.push({ start, end: start + length });
     }
     return found;
@@ -271,24 +282,36 @@ function joined(found: Piece[]): Piece[] {
   return pieces;
 }
 
-/** Everything that has to be hidden in each of a config's texts, in order. */
-function hiddenPieces(texts: readonly string[], former: ReadonlySet<string>): Piece[][] {
+/**
+ * Everything that has to be hidden in each of a config's texts, in order.
+ *
+ * What was only typed never counts where it covers a part of a password that the server has or
+ * had. Otherwise the way in which that one is hidden would tell whether a guess overlaps with it.
+ */
+function hiddenPieces(texts: readonly string[], former: FormerPasswords): Piece[][] {
   const own = texts.map((text) => linesOf(text).flatMap(ownPiecesOf));
   const values = new Set(
     texts.flatMap((text, index) =>
       own[index].flatMap(({ start, end }) => formsOf(text.slice(start, end))),
     ),
   );
-  const [ofToday, ofBefore] = [values, former].map((each) => new ValueFinder(each));
+  /** For the ones in use, and for those of before. */
+  const findersOf = (isOnServer: boolean, before: ReadonlySet<string>) => {
+    const inUse = [...values].filter((value) => former.onServer.has(value) === isOnServer);
+    return [new Set(inUse), before].map((each) => new ValueFinder(each));
+  };
+  const [ofServer, typed] = [findersOf(true, former.onServer), findersOf(false, former.typed)];
   return texts.map((text, index) => {
     const lines = linesOf(text);
     const names = lines.flatMap((line) => namesIn(line, values));
     const searched = searchable(text, lines);
-    return joined([
-      ...own[index],
-      ...outside(names, ofToday.piecesIn(searched)),
-      ...outside(names, ofBefore.piecesIn(onlyOwnWords(searched, lines))),
-    ]);
+    const ownWords = onlyOwnWords(searched, lines);
+    const find = ([inUse, before]: ValueFinder[], whole?: readonly Piece[]) => [
+      ...outside(names, inUse.piecesIn(searched, whole)),
+      ...outside(names, before.piecesIn(ownWords, whole)),
+    ];
+    const pieces = joined([...own[index], ...find(ofServer)]);
+    return joined([...pieces, ...find(typed, pieces)]);
   });
 }
 
@@ -335,15 +358,14 @@ function applyEdits(text: string, edits: readonly Edit[]): string {
  * texts that go out together in one call: what stands behind a secret setting in
  * one of them is hidden in all.
  *
- * `former` are passwords from other texts, such as those that were replaced. They
- * are hidden only where people write words of their own: in remarks, in texts for
- * players, and in lines for mods and the console. One of them may be the name of a
- * map, which must not stay hidden for ever.
+ * `former` passwords are hidden only where people write words of their own: in
+ * remarks, in texts for players, and in lines for mods and the console. One of
+ * them may be the name of a map, which must not stay hidden for ever.
  */
 export function hideSecrets(
   texts: readonly string[],
   markFor: MarkFor,
-  former: ReadonlySet<string> = NONE,
+  former: FormerPasswords = NONE,
 ): string[] {
   const pieces = hiddenPieces(texts, former);
   return texts.map((text, index) =>
@@ -370,7 +392,7 @@ export interface KnownValue {
 export function valuesByMark(
   texts: readonly string[],
   markFor: MarkFor,
-  former: ReadonlySet<string> = NONE,
+  former: FormerPasswords = NONE,
 ): Map<string, KnownValue> {
   const values = new Map<string, KnownValue>();
   const pieces = hiddenPieces(texts, former);
@@ -400,7 +422,35 @@ export interface MarkPlace {
   on: boolean;
 }
 
+/** What hides a value again that comes back into a place. A higher one hides all that a lower one does. */
+enum Cover {
+  /** The name of a shared file is never hidden. */
+  None,
+  /** In a line for the game, today's passwords are. */
+  Today,
+  /** In a remark and in a text for players, those of earlier times are as well. */
+  Former,
+  /** Behind the name of a secret setting and in the address of a webhook, everything is. */
+  All,
+}
+
+/** Tells the cover of a place in a line, by where in the line it is. */
+function coverIn(line: ConfigLine, secret: Secret | null): (index: number) => Cover {
+  const withoutAddresses = line.text.replace(WEBHOOK_PART, blank);
+  const noteStart = line.isComment || takesAnyWords(line) ? 0 : withoutNote(line.text).length;
+  // As `importsOf` reads it: in `import # note`, the note is the name of the file.
+  const valueStart = line.text.trimEnd().length - line.value.length;
+  const fileEnd = line.name === 'import' ? valueStart + withoutNote(line.value).length : 0;
+  return (index) => {
+    const isNamed = secret !== null && line.start + index >= secret.start;
+    if (isNamed || withoutAddresses[index] === '\n') return Cover.All;
+    if (index < fileEnd) return Cover.None;
+    return index < noteStart ? Cover.Today : Cover.Former;
+  };
+}
+
 interface FoundMark extends MarkPlace, Piece {
+  cover: Cover;
   nameStart: number;
   /**
    * What tells the line apart from others: its first word, and for `rc` all that stands before
@@ -412,7 +462,9 @@ interface FoundMark extends MarkPlace, Piece {
 function findMarks(text: string): FoundMark[] {
   if (!text.includes(MARK_START)) return [];
   return linesOf(text).flatMap((line) => {
+    if (!line.text.includes(MARK_START)) return [];
     const secret = secretOf(line);
+    const coverAt = coverIn(line, secret);
     return [...line.text.matchAll(WHOLE_OR_DAMAGED_MARK)].map(({ 0: mark, index }) => {
       const before = line.text.slice(0, index).replace(/^[\s#/]+/, '');
       const [word] = line.text.replace(/^[\s#/]+/, '').split(/[\s/]/, 1);
@@ -423,6 +475,7 @@ function findMarks(text: string): FoundMark[] {
         on: !line.isComment,
         start: line.start + index,
         end: line.start + index + mark.length,
+        cover: coverAt(index),
         nameStart: secret?.nameStart ?? line.start,
         lineKey: (word.toLowerCase() === 'rc' ? before : word).toLowerCase(),
       };
@@ -448,14 +501,22 @@ export function marksOfTyped(stored: string, hidden: string): string[] {
  * Marks that stand where the browser was not given them. A mark becomes the
  * password again later, so one that was copied into the welcome message would
  * show it to everybody. It may stand as the value of a secret setting, and in a
- * line that had it before, whatever else was changed in that line.
+ * line that had it before, whatever else was changed in that line, as long as the
+ * password is hidden there as well as it was.
  */
 export function misplacedMarks(sent: string, given: readonly string[]): MarkPlace[] {
   const placeOf = ({ mark, lineKey }: FoundMark): string => `${mark} ${lineKey}`;
-  const elsewhere = given.flatMap(findMarks).filter(({ setting }) => setting === null);
-  const known = new Set(elsewhere.map(placeOf));
+  const covers = new Map<string, Cover>();
+  for (const found of given.flatMap(findMarks)) {
+    if (found.setting !== null || found.cover === Cover.None) continue;
+    const place = placeOf(found);
+    covers.set(place, Math.min(found.cover, covers.get(place) ?? Cover.All));
+  }
   return findMarks(sent)
-    .filter((found) => found.setting === null && !known.has(placeOf(found)))
+    .filter((found) => {
+      const before = covers.get(placeOf(found));
+      return found.setting === null && (before === undefined || found.cover < before);
+    })
     .map(({ mark, line, setting, on }) => ({ mark, line, setting, on }));
 }
 
@@ -469,7 +530,7 @@ export interface DraftToStore {
   /** Other stored texts that the page may have shown, such as an earlier state. */
   earlier: readonly string[];
   /** As for {@link hideSecrets}. */
-  former?: ReadonlySet<string>;
+  former?: FormerPasswords;
   markFor: MarkFor;
 }
 
@@ -549,7 +610,7 @@ export interface TextsToFill {
   /** Stored texts that the marks were made from. */
   origins: readonly string[];
   /** As for {@link hideSecrets}. */
-  former?: ReadonlySet<string>;
+  former?: FormerPasswords;
   /** What the officer chose for the settings in `toChoose`. */
   choices?: Readonly<Record<string, SecretChoice>>;
   markFor: MarkFor;

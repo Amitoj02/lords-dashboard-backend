@@ -11,6 +11,7 @@ import {
 import {
   FilledTexts,
   fillSecrets,
+  FormerPasswords,
   hasNul,
   hideSecrets,
   holdsRound,
@@ -190,7 +191,7 @@ export class ConfigLibraryService {
    * Every password and webhook that any stored text has or had. One that was
    * replaced, or that another config uses, can still stand in a remark.
    */
-  async formerPasswords(regimentId: string): Promise<ReadonlySet<string>> {
+  async formerPasswords(regimentId: string): Promise<FormerPasswords> {
     const texts = await this.store.everyText(regimentId);
     const unread = texts.filter(({ fingerprint }) => !this.passwordsByText.has(fingerprint));
     for (let start = 0; start < unread.length; start += TEXTS_AT_ONCE) {
@@ -201,7 +202,12 @@ export class ConfigLibraryService {
         this.passwordsByText.set(version.fingerprint, passwordsIn(textOf(version)));
       }
     }
-    return new Set(texts.flatMap(({ fingerprint }) => this.passwordsByText.get(fingerprint)!));
+    const passwordsOf = (versions: VersionInfo[]) =>
+      new Set(versions.flatMap(({ fingerprint }) => this.passwordsByText.get(fingerprint)!));
+    return {
+      onServer: passwordsOf(texts.filter(({ liveAt }) => liveAt)),
+      typed: passwordsOf(texts.filter(({ liveAt }) => !liveAt)),
+    };
   }
 
   /** The other configs on the server that read this file. */
@@ -343,7 +349,7 @@ export class ConfigLibraryService {
   async fill(
     regimentId: string,
     fileIds: string[],
-    input: Omit<TextsToFill, 'markFor'> & { former: ReadonlySet<string> },
+    input: Omit<TextsToFill, 'markFor'> & { former: FormerPasswords },
   ): Promise<FilledTexts> {
     const origins = [...input.origins];
     const lost = new Set<string>();
@@ -362,7 +368,7 @@ export class ConfigLibraryService {
     regimentId: string,
     mark: string,
     firstIn: string[],
-    former: ReadonlySet<string>,
+    former: FormerPasswords,
   ): Promise<string | null> {
     const found = await this.store.resolveMark(regimentId, mark, firstIn, (text) => {
       const marks = valuesByMark([text], this.store.markOf, former).keys();

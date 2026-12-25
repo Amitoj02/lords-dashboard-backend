@@ -16,6 +16,7 @@ import {
   changedLines,
   effectElsewhere,
   finalProblems,
+  FormerPasswords,
   hideSecrets,
   importPath,
   NamedText,
@@ -277,7 +278,7 @@ export class PutPlanner {
   private withMarks(
     source: ChangeInfo,
     present: (ExactText & Pick<Piece, 'sent'>)[],
-    former: ReadonlySet<string>,
+    former: FormerPasswords,
   ): string[] {
     const texts = present.map(({ text }) => text);
     if (source.kind === Kind.Draft) return texts;

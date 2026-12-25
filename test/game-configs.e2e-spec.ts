@@ -1495,6 +1495,55 @@ describe('Game server configs (e2e, simulated panel)', () => {
       expect((await open(id)).config.draft).toBeNull();
     });
 
+    it('stay where they are hidden, also within a line that they were in', async () => {
+      const id = await idOf('config-main.txt');
+      const text = MOCK_CONFIG_FILES['config-main.txt'];
+      const note = 'import global-settings.txt # not-a-real-password';
+      const remark = '# Tonight it is not-a-real-password';
+      panel.changeFromOutside('config-main.txt', `${remark}\r\n${note}\r\n${text}`);
+      await call(nolt, 'post', '/check').expect(200);
+      const { files } = await open(id);
+
+      for (const edit of [
+        [/import global-settings\.txt # (\S+)/, 'import $1'],
+        [/^# Tonight/, 'Tonight'],
+      ] satisfies Edit[]) {
+        const { body } = await save(nolt, id, null, edited(files, edit)).expect(400);
+        expect(body.message).toMatch(/^A hidden password can't be moved/);
+      }
+      await save(nolt, id, null, edited(files, [/# Tonight it is/, '# Tonight we use'])).expect(
+        200,
+      );
+    });
+
+    it('look the same whatever somebody types into a draft', async () => {
+      const id = await idOf('config-main.txt');
+      const remark = '# it is not-a-real-password\r\n';
+      const text = MOCK_CONFIG_FILES['config-main.txt'];
+      panel.changeFromOutside('config-main.txt', remark + text);
+      await call(nolt, 'post', '/check').expect(200);
+      const before = await open(id);
+
+      const guess: Edit = [/^/, '# rc login it is n\r\n'];
+      await save(nolt, id, null, edited(before.files, guess)).expect(200);
+      expect((await open(id)).live).toEqual(before.live);
+    });
+
+    it('that somebody types into another line are noted in the audit log', async () => {
+      const id = await idOf('config-main.txt');
+      const { files } = await open(id);
+      const typed: Edit = [/^server_welcome_message .*$/m, '# is it not-a-real-password?'];
+      const { body } = await save(nolt, id, null, edited(files, typed)).expect(200);
+      const sentence = 'A known password was typed outside of its setting.';
+      expect((await audits('config_draft_saved'))[0].detail).toBe(
+        `Draft ${body.change}. config-main.txt: 1 line changed. ${sentence}`,
+      );
+
+      // Whoever goes on with it only leaves the mark where it is.
+      await saveFrom(reed, await open(id), [[/Farm/, 'Farm2']]).expect(200);
+      expect((await audits('config_draft_saved'))[0].detail).not.toContain(sentence);
+    });
+
     it('that nobody can find anymore are named by their line, not by their mark', async () => {
       const id = await idOf('config-main.txt');
       const { files } = await open(id);

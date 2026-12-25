@@ -20,6 +20,7 @@ export {
 export {
   DraftToStore,
   FilledTexts,
+  FormerPasswords,
   KnownValue,
   MarkFor,
   MarkPlace,

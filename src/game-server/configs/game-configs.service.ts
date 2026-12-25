@@ -31,6 +31,7 @@ import {
   decodeText,
   encodeText,
   fillSecrets,
+  FormerPasswords,
   hasNul,
   hideSecrets,
   importPath,
@@ -367,12 +368,18 @@ export class GameConfigsService {
     });
     if (!result.saved) throw newerDraft(result.newer);
 
+    // Who types words until one of them is hidden has found a password, as with the button for it.
+    const typed = [...valuesByMark(sent, this.store.markOf, former).values()];
+    const isElsewhere = typed.some(
+      ({ value, setting }) => setting === null && former.onServer.has(value),
+    );
     const { id: change, createdAt, by } = result.change;
     await this.record(user, ip, 'config_draft_saved', config, [
       `Draft ${change}.`,
       ...saved
         .filter(({ lines }, index) => index === 0 || lines > 0)
         .map(({ file, lines }) => `${file.path}: ${countOf(lines, 'line')} changed.`),
+      ...(isElsewhere ? ['A known password was typed outside of its setting.'] : []),
     ]);
     return { change, savedAt: createdAt.toISOString(), savedBy: by ?? '' };
   }
@@ -790,7 +797,7 @@ export class GameConfigsService {
     sent: string[],
     drafts: string[],
     today: TodaysTexts,
-    former: ReadonlySet<string>,
+    former: FormerPasswords,
   ): Promise<string[]> {
     const { markOf } = this.store;
     const live = [...today.live, ...today.related].map(({ text }) => text);
@@ -862,7 +869,7 @@ export class GameConfigsService {
     config: GameConfigFile,
     draft: ChangeInfo,
     parts: ConfigPart[],
-    former: ReadonlySet<string>,
+    former: FormerPasswords,
   ): Promise<boolean> {
     const own = parts.flatMap(({ version }) => (version?.changeId === draft.id ? [version] : []));
     const news = await this.library.newsFor(shelf, draft, own);
@@ -876,7 +883,7 @@ export class GameConfigsService {
     shelf: ConfigShelf,
     config: GameConfigFile,
     parts: ConfigPart[],
-    former: ReadonlySet<string>,
+    former: FormerPasswords,
   ): Promise<{ texts: Map<string, string>; isComplete: boolean }> {
     const present = parts.flatMap(({ name, version }) => (version ? [{ name, version }] : []));
     const fileIds = fileIdsOf(parts);

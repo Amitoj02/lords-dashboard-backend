@@ -1,6 +1,7 @@
 import { createHmac } from 'crypto';
 import {
   FilledTexts,
+  FormerPasswords,
   NamedText,
   SECRET_SETTINGS,
   TextsToFill,
@@ -40,6 +41,10 @@ const fill = ({
 
 const OLD = 'not-a-real-password-1';
 const NEW = 'not-a-real-password-2';
+const formerly = (onServer: string[], typed: string[] = []): FormerPasswords => ({
+  onServer: new Set(onServer),
+  typed: new Set(typed),
+});
 const OTHER = 'not-a-real-password-3';
 const WEBHOOK = { id: '990000000000000001', token: 'not-a-real-token-1' };
 const addressOf = (id: string, token: string) => `https://discord.com/api/webhooks/${id}/${token}`;
@@ -324,11 +329,12 @@ describe('hideSecrets', () => {
   });
 
   describe('when a password was replaced', () => {
-    const former = new Set(passwordsIn(`server_password ${OLD} # until May\n# ${NEW}`));
+    const passwords = passwordsIn(`server_password ${OLD} # until May\n# ${NEW}`);
+    const former = formerly(passwords);
     const hideAll = (text: string) => hideSecrets([text], markFor, former)[0];
 
     it('remembers what stood behind a setting, with and without its note', () => {
-      expect([...former]).toEqual([`${OLD} # until May`, OLD]);
+      expect([...former.onServer]).toEqual([`${OLD} # until May`, OLD]);
       expect(passwordsIn('server_password abc12\n#rc login <ADMIN_PASSWORD>')).toEqual([]);
       expect(passwordsIn(`server_password ${markFor(OLD)}`)).toEqual([]);
     });
@@ -363,7 +369,45 @@ describe('hideSecrets', () => {
     // Otherwise a map that was once a password could not be chosen or read anymore.
     it('leaves the lines alone that hold the words of the game', () => {
       const lines = 'map_name Waterloo\nfaction_attacking Waterloo\nimport Waterloo.txt';
-      expect(hideSecrets([lines], markFor, new Set(['Waterloo']))).toEqual([lines]);
+      expect(hideSecrets([lines], markFor, formerly(['Waterloo'], ['Waterloo']))).toEqual([lines]);
+    });
+  });
+
+  describe('when somebody typed a password into a draft', () => {
+    const live = `server_password ${OLD}\n# it is ${OLD} here`;
+
+    // The way in which it is hidden would tell how it begins or ends.
+    it.each(['it is n', 'it is not', '1 here'])(
+      'hides those of the server as before, also when it overlaps with one: %s',
+      (guess) => {
+        const draft = `# rc login ${guess}`;
+        for (const former of [formerly([OLD]), formerly([OLD], [guess])]) {
+          const [, shown] = hideSecrets([draft, live], markFor, former);
+          expect(shown).toBe(hide(live)[0]);
+          expect(hideSecrets([live], markFor, former)).toEqual([shown]);
+        }
+      },
+    );
+
+    it('hides it in all texts, also after it was typed into another draft', () => {
+      const texts = [`server_password ${NEW}`, `# ${OLD}, soon ${NEW}`];
+      const hidden = [`server_password ${markFor(NEW)}`, `# ${markFor(OLD)}, soon ${markFor(NEW)}`];
+      expect(hideSecrets(texts, markFor, formerly([OLD]))).toEqual(hidden);
+      expect(hideSecrets([texts[1]], markFor, formerly([OLD], [NEW]))).toEqual([hidden[1]]);
+    });
+
+    it('hides all of a new one that has an old one in it', () => {
+      const typed = `${OLD}815`;
+      const texts = [`server_password ${typed}`, `# soon ${typed}`];
+      expect(hideSecrets(texts, markFor, formerly([OLD]))).toEqual([
+        `server_password ${markFor(typed)}`,
+        `# soon ${markFor(typed)}`,
+      ]);
+    });
+
+    it('hides all of two that overlap when the server had both', () => {
+      const both = formerly(['not-a-real-pass', 'real-password-1']);
+      expect(hideSecrets([`# ${OLD}`], markFor, both)).toEqual([`# ${markFor(OLD)}`]);
     });
   });
 
@@ -475,6 +519,35 @@ describe('misplacedMarks', () => {
     expect(misplacedMarks(`${given[0]}\n${line}`, given)).toEqual([
       expect.objectContaining({ line: 5, setting: null }),
     ]);
+  });
+
+  it.each([
+    ['the name of a shared file', `import rules.txt # ask for ${mark}`, `import ${mark}`],
+    ['the same behind a #', `import rules.txt # ask for ${mark}`, `import # ${mark}`],
+    ['an import that is switched on', `#import ${mark}`, `import ${mark}`],
+    ['a line for the game', `# On Friday it is ${mark}`, `On Friday it is ${mark}`],
+    ['a line without the name before it', `# the server_password is ${mark}`, `# the ${mark}`],
+    ['another address', `# ${HIDDEN_ADDRESS}`, `# https://example.com/${markFor(WEBHOOK.token)}`],
+  ])('refuses a mark in %s, where it is hidden less than before', (_, before, after) => {
+    expect(misplacedMarks(before, [before])).toEqual([]);
+    expect(misplacedMarks(after, [before])).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'a text for players is switched on',
+      `#server_name Lords ${mark}`,
+      `server_name Lords ${mark}`,
+    ],
+    ['a line for the game is switched off', `map_name ${mark}`, `#map_name ${mark}`],
+    ['a note comes behind a line for the game', `map_name ${mark}`, `map_name ${mark} # x`],
+    [
+      'another file is imported',
+      `import a.txt # ask for ${mark}`,
+      `import b.txt # ask for ${mark}`,
+    ],
+  ])('accepts it when %s, because it stays hidden there', (_, before, after) => {
+    expect(misplacedMarks(after, [before])).toEqual([]);
   });
 
   it('lets somebody type one part of a webhook, but not copy the other into another line', () => {

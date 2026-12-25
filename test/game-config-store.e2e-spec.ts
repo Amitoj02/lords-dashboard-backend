@@ -729,9 +729,16 @@ describe('Config store (e2e)', () => {
     const main = await idOf('config-main.txt');
     await put(main, { 'config-main.txt': 'two' });
     await put(main, { 'config-main.txt': 'one' });
+    const first = numberOf(await draft(main, nolt, null, 'three'));
+    await draft(main, nolt, first, 'two');
 
+    // One that was on the server counts as that, also when a newer draft has the same text.
     const texts = await store.withBytes(await store.everyText(regimentId));
-    expect(texts.map(({ bytes: text }) => text.toString())).toEqual(['one', 'two']);
+    expect(texts.map(({ bytes: text, liveAt }) => [text.toString(), liveAt !== null])).toEqual([
+      ['one', true],
+      ['two', true],
+      ['three', false],
+    ]);
   });
 
   // Last: it empties the tables on the way.

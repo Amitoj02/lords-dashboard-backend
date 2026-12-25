@@ -350,9 +350,13 @@ export class ConfigStoreService {
       .map(toVersionInfo);
   }
 
-  /** One version for each different text that was ever stored, newest first. */
+  /** One version for each different text that was ever stored: one that was on the server, if any. */
   async everyText(regimentId: string): Promise<VersionInfo[]> {
-    return onePerText(await this.versionsNewestFirst(regimentId));
+    const versions = await this.versionsNewestFirst(regimentId);
+    return onePerText([
+      ...versions.filter(({ liveAt }) => liveAt),
+      ...versions.filter(({ liveAt }) => !liveAt),
+    ]);
   }
 
   /** The same versions with their exact bytes. Fails if one of them can't be decrypted. */

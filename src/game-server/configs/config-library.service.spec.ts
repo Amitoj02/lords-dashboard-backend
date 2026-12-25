@@ -144,18 +144,27 @@ describe('ConfigLibraryService', () => {
   it('knows every password there ever was, and reads each text for it only once', async () => {
     texts.old = 'server_password not-a-real-password-1 # until May';
     texts.new = 'server_password not-a-real-password-2';
-    const stored = (id: string) => ({ ...version(id, 'main'), fingerprint: id });
+    texts.draft = 'server_password not-a-real-password-3';
+    const stored = (id: string, liveAt: Date | null = new Date()) => ({
+      ...version(id, 'main'),
+      fingerprint: id,
+      liveAt,
+    });
     store.everyText.mockResolvedValueOnce([stored('old')]);
     await library.formerPasswords('regiment');
     store.readable.mockClear();
-    store.everyText.mockResolvedValueOnce([stored('new'), stored('old')]);
+    const [fresh, draft] = [stored('new'), stored('draft', null)];
+    store.everyText.mockResolvedValueOnce([fresh, stored('old'), draft]);
 
-    expect([...(await library.formerPasswords('regiment'))]).toEqual([
-      'not-a-real-password-2',
-      'not-a-real-password-1 # until May',
-      'not-a-real-password-1',
-    ]);
-    expect(store.readable.mock.calls).toEqual([[[stored('new')]]]);
+    expect(await library.formerPasswords('regiment')).toEqual({
+      onServer: new Set([
+        'not-a-real-password-2',
+        'not-a-real-password-1 # until May',
+        'not-a-real-password-1',
+      ]),
+      typed: new Set(['not-a-real-password-3']),
+    });
+    expect(store.readable.mock.calls).toEqual([[[fresh, draft]]]);
   });
 
   it('puts the main file first and keeps a place for what is not there', async () => {
