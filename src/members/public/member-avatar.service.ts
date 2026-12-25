@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { rasterTypeOf } from '../../common/media/raster-type';
 import { AppConfig } from '../../config/configuration';
 import { MediaEmbedService } from '../../gallery/media/media-embed.service';
 import { Member } from '../entities/member.entity';
 
-/** The bytes and declared type of a proxied avatar. */
+/** The bytes of a proxied avatar, and what they are. */
 export interface ProxiedAvatar {
   buffer: Buffer;
   contentType: string;
@@ -51,7 +52,8 @@ const SAFE_AVATAR_CONTENT_TYPES: ReadonlySet<string> = new Set([
  * then re-checked against a host allowlist (the configured CDN origin, plus
  * Discord's) before and after the fetch, so a redirect cannot walk the request
  * onto an internal address. Timeout, size cap and a raster-only content-type
- * pin are the same three controls the medal proxy uses.
+ * pin are the same three controls the medal proxy uses. The bytes themselves
+ * are checked as well: the type that comes with them is only a claim.
  */
 @Injectable()
 export class MemberAvatarService {
@@ -97,9 +99,10 @@ export class MemberAvatarService {
       if (Number(res.headers.get('content-length') ?? '0') > MAX_AVATAR_BYTES) return null;
 
       const buffer = await MediaEmbedService.readCapped(res);
-      if (!buffer) return null;
+      const contentType = buffer && rasterTypeOf(buffer);
+      if (!contentType) return null;
 
-      const avatar: ProxiedAvatar = { buffer, contentType: upstream };
+      const avatar: ProxiedAvatar = { buffer, contentType };
       this.remember(member.id, avatar);
       return avatar;
     } catch (error) {
