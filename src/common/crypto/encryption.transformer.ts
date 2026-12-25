@@ -12,6 +12,7 @@ import { ValueTransformer } from 'typeorm';
  */
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
 
 function getKey(): Buffer {
   const hex = process.env.ENCRYPTION_KEY ?? '';
@@ -39,7 +40,10 @@ export function decrypt(payload: string): string {
   if (!ivB64 || !tagB64 || !dataB64) {
     throw new Error('Malformed encrypted payload');
   }
-  const decipher = createDecipheriv(ALGORITHM, getKey(), Buffer.from(ivB64, 'base64'));
+  // Without the length, a tag that somebody shortened would be accepted as well.
+  const decipher = createDecipheriv(ALGORITHM, getKey(), Buffer.from(ivB64, 'base64'), {
+    authTagLength: AUTH_TAG_LENGTH,
+  });
   decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
   const plain = Buffer.concat([decipher.update(Buffer.from(dataB64, 'base64')), decipher.final()]);
   return plain.toString('utf8');
