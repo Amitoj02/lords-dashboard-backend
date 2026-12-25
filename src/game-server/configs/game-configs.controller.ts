@@ -11,6 +11,7 @@ import {
   Put,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -34,6 +35,7 @@ import { AuthenticatedUser } from '../../auth/types/authenticated-user.interface
 import { RequireCapability } from '../../authz/decorators/require-capability.decorator';
 import { Capability } from '../../common/enums';
 import { ParseShortIdPipe } from '../../common/ids/parse-short-id.pipe';
+import { GameServerOwnerGuard } from '../game-server-owner.guard';
 import { ConfigDetailDto, ConfigDetailQueryDto } from './dto/config-detail.dto';
 import {
   CreateConfigDto,
@@ -67,6 +69,7 @@ const PANEL_RATE_LIMIT = { default: { limit: 20, ttl: 60_000 } };
  */
 @ApiTags('game-server')
 @ApiBearerAuth('access-token')
+@UseGuards(GameServerOwnerGuard)
 @RequireCapability(Capability.ConfigureGameServer)
 @Controller('game-server/configs')
 export class GameConfigsController {

@@ -40,7 +40,8 @@ import { Regiment } from '../src/regiments/entities/regiment.entity';
  */
 const DISCORD_ID_NOLT = '900900900900900851';
 const DISCORD_ID_HELPER = '900900900900900852';
-const ALL_DISCORD_IDS = [DISCORD_ID_NOLT, DISCORD_ID_HELPER];
+const DISCORD_ID_STRANGER = '900900900900900853';
+const ALL_DISCORD_IDS = [DISCORD_ID_NOLT, DISCORD_ID_HELPER, DISCORD_ID_STRANGER];
 
 const MAIN = 'config-main.txt';
 const TRAINING = 'config-training.txt';
@@ -143,7 +144,12 @@ describe('Putting configs on the game server (e2e, simulated panel)', () => {
     throw new Error(`The simulated server never was ${state}`);
   }
 
-  async function createMember(discordUserId: string, inGameName: string, role: MemberRole) {
+  async function createMember(
+    discordUserId: string,
+    inGameName: string,
+    role: MemberRole,
+    regiment = regimentId,
+  ) {
     const identities = dataSource.getRepository(DiscordIdentity);
     const identity = await identities.save(
       identities.create({
@@ -155,11 +161,13 @@ describe('Putting configs on the game server (e2e, simulated panel)', () => {
         refreshToken: 'rt',
       }),
     );
-    const rank = await dataSource.getRepository(Rank).findOneOrFail({ where: { regimentId } });
+    const rank = await dataSource
+      .getRepository(Rank)
+      .findOneOrFail({ where: { regimentId: regiment } });
     const members = dataSource.getRepository(Member);
     const member = await members.save(
       members.create({
-        regimentId,
+        regimentId: regiment,
         rankId: rank.id,
         discordIdentityId: identity.id,
         inGameName,
@@ -415,6 +423,64 @@ describe('Putting configs on the game server (e2e, simulated panel)', () => {
     await put(first);
     expect(await onServer(GLOBAL)).toBe(MOCK_CONFIG_FILES[GLOBAL]);
     expect(await waiting()).toBe('nothing');
+  });
+
+  describe('with a second regiment in the installation', () => {
+    // Without an order, the database names this one first.
+    const OTHER = 'Aaaa00000001';
+    let stranger: string;
+
+    beforeAll(async () => {
+      const regiments = dataSource.getRepository(Regiment);
+      await regiments.save(regiments.create({ id: OTHER, name: 'Another regiment' }));
+      const ranks = dataSource.getRepository(Rank);
+      await ranks.save(ranks.create({ regimentId: OTHER, name: 'Captain', precedence: 1 }));
+      const permissions = dataSource.getRepository(RolePermission);
+      await permissions.save(
+        [
+          Capability.ControlGameServer,
+          Capability.ReinstallGameServer,
+          Capability.ConfigureGameServer,
+        ].map((capability) =>
+          permissions.create({
+            regimentId: OTHER,
+            role: MemberRole.Admin,
+            capability,
+            granted: true,
+          }),
+        ),
+      );
+      stranger = (await createMember(DISCORD_ID_STRANGER, 'Stranger', MemberRole.Admin, OTHER))
+        .token;
+    });
+
+    afterAll(async () => {
+      await dataSource.getRepository(Member).delete({ regimentId: OTHER });
+      await dataSource.getRepository(Regiment).delete({ id: OTHER });
+    });
+
+    it('gives its Admins no view of the server and no way to touch it', async () => {
+      const config = await idOf(MAIN);
+      const routes: [Parameters<typeof call>[1], string, object?][] = [
+        ['get', ''],
+        ['post', '/power', { signal: 'stop' }],
+        ['post', '/reinstall'],
+        ['get', '/configs'],
+        ['post', '/configs/check'],
+        ['put', '/configs/start', { configId: config, insteadOf: MAIN }],
+        ['get', `/configs/${config}`],
+        ['get', `/configs/${config}/history`],
+      ];
+      for (const [method, path, body] of routes) {
+        const { body: answer } = await call(stranger, method, path, body).expect(403);
+        expect(answer.message).toBe('The game server belongs to another regiment.');
+      }
+      expect(await statusFor(nolt)).toMatchObject({ state: 'running', config: { starts: MAIN } });
+    });
+
+    it('leaves the server and its passwords with the first one after a new start', async () => {
+      expect(await startApi().regimentId()).toBe(regimentId);
+    });
   });
 });
 

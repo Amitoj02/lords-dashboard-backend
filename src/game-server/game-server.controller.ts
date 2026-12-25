@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
@@ -16,6 +16,7 @@ import { RequireCapability } from '../authz/decorators/require-capability.decora
 import { Capability } from '../common/enums';
 import { GameServerStatusDto } from './dto/game-server-status.dto';
 import { PowerSignalDto } from './dto/power-signal.dto';
+import { GameServerOwnerGuard } from './game-server-owner.guard';
 import { GameServerService } from './game-server.service';
 
 /**
@@ -37,6 +38,7 @@ const STATUS_RATE_LIMIT = 1_200;
  */
 @ApiTags('game-server')
 @ApiBearerAuth('access-token')
+@UseGuards(GameServerOwnerGuard)
 @Controller('game-server')
 export class GameServerController {
   constructor(private readonly gameServer: GameServerService) {}

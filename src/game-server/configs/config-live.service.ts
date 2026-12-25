@@ -1119,12 +1119,15 @@ export class ConfigLiveService implements OnModuleInit, OnModuleDestroy {
     this.logger.warn(describe(error));
   }
 
-  /** The only one there is. The hourly look has no user to ask for it. */
-  private async regimentId(): Promise<string> {
+  /**
+   * Whose game server it is. There is one regiment in v1. Should there ever be more, it stays
+   * with the first one, or the next start of the API could hand its passwords to another.
+   */
+  async regimentId(): Promise<string> {
     if (!this.regiment) {
       const { id } = await this.dataSource
         .getRepository(Regiment)
-        .findOneOrFail({ where: {}, select: { id: true } });
+        .findOneOrFail({ where: {}, select: { id: true }, order: { createdAt: 'ASC' } });
       this.regiment = id;
     }
     return this.regiment;
