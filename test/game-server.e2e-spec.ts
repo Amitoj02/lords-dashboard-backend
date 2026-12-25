@@ -36,11 +36,14 @@ const GAME_SERVER_CAPABILITIES = [
   Capability.ConfigureGameServer,
 ];
 
-/** How long the mock spends in each in-between state. */
-const STEP_MS = 40;
+/** How long the mock spends in each in-between state. No case takes that long; they skip the time. */
+const STEP_MS = 10 * 60 * 1_000;
+/** The mock's installer takes four steps. */
+const REINSTALL_MS = 4 * STEP_MS;
 
 describe('Game server controls (e2e, mock panel)', () => {
   let app: INestApplication;
+  let panel: MockGamePanel;
   let dataSource: DataSource;
   let jwt: JwtService;
   let regimentId: string;
@@ -52,7 +55,6 @@ describe('Game server controls (e2e, mock panel)', () => {
 
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
   const server = () => app.getHttpServer();
-  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const status = (token: string) => request(server()).get('/api/game-server').set(bearer(token));
   const power = (token: string, signal: string) =>
@@ -69,13 +71,12 @@ describe('Game server controls (e2e, mock panel)', () => {
 
   /** Put the mock back to running, from wherever the last case left it. */
   async function untilRunning(): Promise<void> {
-    for (let i = 0; i < 50; i++) {
-      const { body } = await status(ownerToken).expect(200);
-      if (body.state === 'running') return;
-      if (body.availableSignals.includes('start')) await power(ownerToken, 'start').expect(200);
-      await pause(STEP_MS);
-    }
-    throw new Error('the mock server never came back to running');
+    panel.skipTime(REINSTALL_MS);
+    const { body } = await status(ownerToken).expect(200);
+    if (body.state === 'running') return;
+    await power(ownerToken, 'start').expect(200);
+    panel.skipTime(STEP_MS);
+    expect((await status(ownerToken).expect(200)).body.state).toBe('running');
   }
 
   async function createMember(discordUserId: string, role: MemberRole): Promise<[string, string]> {
@@ -134,9 +135,10 @@ describe('Game server controls (e2e, mock panel)', () => {
   }
 
   beforeAll(async () => {
+    panel = new MockGamePanel(STEP_MS);
     const moduleRef: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(GamePanel)
-      .useValue(new MockGamePanel(STEP_MS))
+      .useValue(panel)
       .compile();
     app = moduleRef.createNestApplication();
     app.use(cookieParser());
@@ -210,7 +212,7 @@ describe('Game server controls (e2e, mock panel)', () => {
       availableSignals: ['restart', 'kill'],
     });
 
-    await pause(STEP_MS * 2);
+    panel.skipTime(STEP_MS);
     const offline = await status(adminToken).expect(200);
     expect(offline.body).toMatchObject({
       state: 'offline',
@@ -220,6 +222,8 @@ describe('Game server controls (e2e, mock panel)', () => {
 
     const starting = await power(adminToken, 'start').expect(200);
     expect(starting.body.state).toBe('starting');
+    panel.skipTime(STEP_MS);
+    expect((await status(adminToken).expect(200)).body.state).toBe('running');
   });
 
   it('refuses a signal that makes no sense right now, and one that is not a signal', async () => {
@@ -296,10 +300,11 @@ describe('Game server controls (e2e, mock panel)', () => {
       availableSignals: [],
       canReinstall: false,
     });
+    panel.skipTime(REINSTALL_MS - STEP_MS);
     await power(adminToken, 'start').expect(409);
     await reinstall(adminToken).expect(409);
 
-    await pause(STEP_MS * 5);
+    panel.skipTime(STEP_MS);
     const finished = await status(adminToken).expect(200);
     expect(finished.body).toMatchObject({ condition: 'ready', state: 'offline' });
   });

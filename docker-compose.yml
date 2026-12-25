@@ -134,6 +134,8 @@ services:
       GAME_PANEL_SERVER_ID: ${GAME_PANEL_SERVER_ID:-}
       GAME_PANEL_API_KEY: ${GAME_PANEL_API_KEY:-}
       GAME_PANEL_MOCK:
+      # Changing config files on the real server; off unless .env switches it on.
+      GAME_PANEL_CONFIG_WRITES: ${GAME_PANEL_CONFIG_WRITES:-false}
     healthcheck:
       test:
         ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:3000/api/health']

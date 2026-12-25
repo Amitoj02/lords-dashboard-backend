@@ -156,4 +156,7 @@ export const envValidationSchema = Joi.object({
   // Left optional (no default) so the effective value is computed in
   // configuration.ts: ON when no key is set, except in production.
   GAME_PANEL_MOCK: Joi.boolean(),
+  // Off by default: until it is on, the real server's config files can be read
+  // from the dashboard but not changed. The simulated server ignores it.
+  GAME_PANEL_CONFIG_WRITES: Joi.boolean().default(false),
 });

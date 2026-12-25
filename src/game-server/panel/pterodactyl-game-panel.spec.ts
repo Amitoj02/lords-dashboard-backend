@@ -10,6 +10,7 @@ const SETTINGS = {
   serverId: 'abcd1234',
   apiKey: API_KEY,
   mock: false,
+  configWrites: true,
 };
 const BASE = 'https://panel.example.com/api/client/servers/abcd1234';
 const GIB = 1024 ** 3;
@@ -154,7 +155,7 @@ describe('PterodactylGamePanel', () => {
     });
 
     it('says nothing on a deployment that simply does not use it', () => {
-      new PterodactylGamePanel({ panelUrl: '', serverId: '', apiKey: '', mock: false });
+      new PterodactylGamePanel({ ...SETTINGS, panelUrl: '', serverId: '', apiKey: '' });
       expect(warn).not.toHaveBeenCalled();
     });
   });

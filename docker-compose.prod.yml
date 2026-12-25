@@ -198,6 +198,9 @@ services:
       GAME_PANEL_URL: ${GAME_PANEL_URL:-}
       GAME_PANEL_SERVER_ID: ${GAME_PANEL_SERVER_ID:-}
       GAME_PANEL_API_KEY: ${GAME_PANEL_API_KEY:-}
+      # Off until the owner switches it on: with it off, the server's config files can
+      # be read from the dashboard but not changed. See deploy/README.md first.
+      GAME_PANEL_CONFIG_WRITES: ${GAME_PANEL_CONFIG_WRITES:-false}
 
   web:
     image: ghcr.io/amitoj02/lords-web:${WEB_IMAGE_TAG:-latest}

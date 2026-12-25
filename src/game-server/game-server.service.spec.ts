@@ -64,6 +64,12 @@ describe('GameServerService', () => {
       sendPowerSignal: jest.fn().mockResolvedValue(undefined),
       reinstall: jest.fn().mockResolvedValue(undefined),
       waitForStateChange: jest.fn().mockResolvedValue(undefined),
+      canWriteConfigs: true,
+      listConfigFiles: jest.fn(),
+      readConfigFile: jest.fn(),
+      writeConfigFile: jest.fn(),
+      startConfig: jest.fn(),
+      setStartConfig: jest.fn(),
     };
     audit = { record: jest.fn().mockResolvedValue(undefined) };
     service = new GameServerService(panel, audit as unknown as AuditService);
