@@ -1071,7 +1071,7 @@ the session.
 | GET | `/api/auth/discord` | public | Begin OAuth — redirect to Discord |
 | GET | `/api/auth/discord/callback` | public | Handle code, upsert identity+member, issue JWT |
 | GET | `/api/auth/me` | member | Return `CurrentUser` projection |
-| POST | `/api/auth/logout` | member | Invalidate session (clear cookie) |
+| POST | `/api/auth/logout` | member | Invalidate every token issued before |
 
 `CurrentUser` projection (exact frontend shape): `{ id, name, rank, role, discordTag, discordLinked,
 avatarUrl }`. When the identity has no linked member, `/auth/me` returns the identity-derived subset

@@ -236,7 +236,7 @@ Every path is prefixed with `/api` (configurable via `API_PREFIX`). Capabilities
 | GET    | `/auth/discord/callback` | public, 20/min | Exchange code, upsert identity (+ link member), issue JWT                         |
 | GET    | `/auth/me`               | JWT            | The `CurrentUser` projection the SPA hydrates from                                |
 | GET    | `/auth/guild-status`     | JWT            | The only endpoint that may ask the bot about the caller; 15-min cache, fails open |
-| POST   | `/auth/logout`           | JWT            | Clears the cookie **and** advances the session cutoff                             |
+| POST   | `/auth/logout`           | JWT            | Advances the session cutoff, which ends every token from before                   |
 
 </details>
 
