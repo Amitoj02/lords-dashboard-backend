@@ -67,6 +67,7 @@ describe('Auth (e2e)', () => {
       .get(`/api/auth/discord/callback?code=fake-code&state=${state}`)
       .expect(302);
     const redirect = new URL(cb.headers.location);
+    expect(String(cb.headers['set-cookie'])).not.toContain('access_token');
     // The JWT + isMember are handed off in the URL FRAGMENT now, not the query
     // string (LDA-H4) — a fragment never reaches server logs or the Referer header.
     const frag = new URLSearchParams(redirect.hash.replace(/^#/, ''));
@@ -84,6 +85,15 @@ describe('Auth (e2e)', () => {
 
   it('GET /api/auth/me without a token is 401', async () => {
     await request(app.getHttpServer()).get('/api/auth/me').expect(401);
+  });
+
+  it('takes a token from the Authorization header only, never from a cookie', async () => {
+    currentProfile = { id: OWNER_DISCORD_USER_ID, username: 'lord_commander', avatar: null };
+    const { token } = await signIn();
+    const me = () => request(app.getHttpServer()).get('/api/auth/me');
+
+    await me().set('Authorization', `Bearer ${token}`).expect(200);
+    await me().set('Cookie', `access_token=${token}`).expect(401);
   });
 
   it('callback with a mismatched state redirects to the failure URL', async () => {

@@ -13,6 +13,8 @@ import {
   GameServerState,
   MemberRole,
 } from '../common/enums';
+import { ConfigLiveService } from './configs/config-live.service';
+import { GameServerConfigDto } from './configs/dto/config-start.dto';
 import { GameServerService } from './game-server.service';
 import {
   GamePanel,
@@ -31,6 +33,15 @@ const USER = {
   role: MemberRole.Admin,
 } as AuthenticatedUser;
 const IP = '203.0.113.50';
+const CONFIG: GameServerConfigDto = {
+  starts: 'config-main.txt',
+  startsTitle: 'Main',
+  waiting: 'files',
+  incomplete: [],
+  missing: [],
+  inPart: [],
+  revision: 'a-revision',
+};
 
 function snapshot(
   state: GameServerState | null,
@@ -53,6 +64,9 @@ function snapshot(
 describe('GameServerService', () => {
   let panel: jest.Mocked<GamePanel>;
   let audit: { record: jest.Mock };
+  let configs: jest.Mocked<
+    Pick<ConfigLiveService, 'statusPart' | 'whileNobodyWrites' | 'saveBeforeReinstall'>
+  >;
   let service: GameServerService;
   let warn: jest.SpyInstance;
 
@@ -64,9 +78,24 @@ describe('GameServerService', () => {
       sendPowerSignal: jest.fn().mockResolvedValue(undefined),
       reinstall: jest.fn().mockResolvedValue(undefined),
       waitForStateChange: jest.fn().mockResolvedValue(undefined),
+      canWriteConfigs: true,
+      listConfigFiles: jest.fn(),
+      readConfigFile: jest.fn(),
+      writeConfigFile: jest.fn(),
+      startConfig: jest.fn(),
+      setStartConfig: jest.fn(),
     };
     audit = { record: jest.fn().mockResolvedValue(undefined) };
-    service = new GameServerService(panel, audit as unknown as AuditService);
+    configs = {
+      statusPart: jest.fn().mockResolvedValue(CONFIG),
+      whileNobodyWrites: jest.fn().mockImplementation((work: () => Promise<unknown>) => work()),
+      saveBeforeReinstall: jest.fn().mockResolvedValue(true),
+    };
+    service = new GameServerService(
+      panel,
+      audit as unknown as AuditService,
+      configs as unknown as ConfigLiveService,
+    );
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -168,6 +197,23 @@ describe('GameServerService', () => {
       );
     });
 
+    it('says what the next start reads, counted from when this one began', async () => {
+      const at = new Date('2026-12-22T18:00:00Z');
+      jest.spyOn(Date, 'now').mockReturnValue(at.getTime());
+      const reading = readingOf(Running, { ...NOTHING_MEASURED, uptimeMs: 60_000 });
+      panel.snapshot.mockResolvedValue({ ...snapshot(Running), reading });
+      await expect(service.getStatus()).resolves.toMatchObject({ config: CONFIG });
+      expect(configs.statusPart).toHaveBeenCalledWith(new Date('2026-12-22T17:59:00Z'));
+    });
+
+    it('still knows the config when nobody can tell since when the server runs', async () => {
+      panel.snapshot.mockResolvedValue(snapshot(Offline));
+      await expect(service.getStatus()).resolves.toMatchObject({ config: CONFIG });
+      panel.snapshot.mockRejectedValue(new GamePanelError('unreachable', 'Not responding.'));
+      await expect(service.getStatus()).resolves.toMatchObject({ config: CONFIG });
+      expect(configs.statusPart.mock.calls).toEqual([[null], [null]]);
+    });
+
     it('does not hide a bug behind "unavailable"', async () => {
       panel.snapshot.mockRejectedValue(new TypeError('oops'));
       await expect(service.getStatus()).rejects.toThrow(TypeError);
@@ -258,6 +304,58 @@ describe('GameServerService', () => {
       expect(panel.reinstall).not.toHaveBeenCalled();
       expect(audit.record).not.toHaveBeenCalled();
     });
+  });
+
+  describe('while config files are being replaced', () => {
+    const busy = new ConflictException('Nolt is putting Main on the server.');
+    beforeEach(() => configs.whileNobodyWrites.mockRejectedValue(busy));
+
+    // The server would start with half of the new files and keep them until the next start.
+    it.each([
+      [Start, Offline],
+      [Restart, Running],
+    ])('refuses to %s, because that reads them', async (signal, state) => {
+      panel.snapshot.mockResolvedValue(snapshot(state));
+      expect(await refusal(service.sendPowerSignal(USER, signal, IP))).toBe(busy);
+      expect(panel.sendPowerSignal).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [Stop, Running],
+      [Stop, Starting],
+      [Kill, Stopping],
+    ])('still lets somebody %s a server that is %s', async (signal, state) => {
+      panel.snapshot.mockResolvedValue(snapshot(state));
+      await service.sendPowerSignal(USER, signal, IP);
+      expect(panel.sendPowerSignal).toHaveBeenCalledWith(signal);
+      expect(configs.whileNobodyWrites).not.toHaveBeenCalled();
+    });
+
+    it('refuses to reinstall', async () => {
+      expect(await refusal(service.reinstall(USER, IP))).toBe(busy);
+      expect(panel.reinstall).not.toHaveBeenCalled();
+    });
+  });
+
+  it('reinstalls a server whose config files cannot be read, and keeps that on record', async () => {
+    configs.saveBeforeReinstall.mockResolvedValue(false);
+    await service.reinstall(USER, IP);
+    expect(panel.reinstall).toHaveBeenCalledTimes(1);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail:
+          'Started the installer while the server was running. Its config files could not be saved first.',
+      }),
+    );
+  });
+
+  it('does not reinstall while a file may still be on its way to the server', async () => {
+    const reason = new ServiceUnavailableException('Nothing was reinstalled.');
+    configs.saveBeforeReinstall.mockRejectedValue(reason);
+    expect(await refusal(service.reinstall(USER, IP))).toBe(reason);
+    expect(panel.reinstall).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   describe('turning a panel failure into a response', () => {

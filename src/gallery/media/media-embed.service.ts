@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../../config/configuration';
 import { MediaProvider } from '../../common/enums';
+import { rasterTypeOf } from '../../common/media/raster-type';
 import { ResolvedMediaDto } from './dto/resolve-link.dto';
 
 /** A fetched, cacheable image (bytes + content type) for the Medal thumbnail proxy. */
@@ -226,14 +227,14 @@ export class MediaEmbedService {
       if (!SAFE_THUMBNAIL_CONTENT_TYPES.has(upstream)) {
         return null;
       }
-      const contentType = upstream;
       // Reject oversized images up front (Content-Length) and while reading (bounded).
       const declared = Number(res.headers.get('content-length') ?? '0');
       if (declared > MAX_THUMBNAIL_BYTES) {
         return null;
       }
       const buffer = await MediaEmbedService.readCapped(res);
-      if (!buffer) {
+      const contentType = buffer && rasterTypeOf(buffer);
+      if (!contentType || !SAFE_THUMBNAIL_CONTENT_TYPES.has(contentType)) {
         return null;
       }
       this.cacheThumbnail(clipId, { buffer, contentType });

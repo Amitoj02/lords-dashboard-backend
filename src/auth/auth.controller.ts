@@ -15,7 +15,6 @@ import { GuildMembershipService } from './guild-membership.service';
 import { AuthenticatedUser } from './types/authenticated-user.interface';
 
 const STATE_COOKIE = 'discord_oauth_state';
-const TOKEN_COOKIE = 'access_token';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -74,14 +73,12 @@ export class AuthController {
 
     try {
       const result = await this.authService.signInWithDiscord(code, req.ip ?? null);
-      res.cookie(TOKEN_COOKIE, result.token, this.cookieOptions(7 * 24 * 60 * 60 * 1000));
       const url = new URL(frontend.authSuccessRedirect);
       // Deliver the JWT in the URL FRAGMENT, never the query string (LDA-H4). A
       // fragment is not transmitted to any server, so the token never lands in the
       // nginx/Caddy/Cloudflare access logs or in the `Referer` header on the first
       // same-origin navigation. The SPA reads it from location.hash and scrubs it
-      // immediately with history.replaceState. The httpOnly cookie set above is the
-      // primary, JS-inaccessible handoff. JWT chars (base64url + '.') are all
+      // immediately with history.replaceState. JWT chars (base64url + '.') are all
       // fragment-safe, so no percent-encoding is needed.
       url.hash = `token=${result.token}&isMember=${String(result.isMember)}`;
       res.setHeader('Referrer-Policy', 'no-referrer');
@@ -123,15 +120,11 @@ export class AuthController {
   @AllowWhenGated()
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('access-token')
-  @ApiOperation({ summary: 'Clear the session cookie and invalidate outstanding tokens' })
-  async logout(
-    @CurrentUser() user: AuthenticatedUser,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<{ success: boolean }> {
+  @ApiOperation({ summary: 'Invalidate outstanding tokens' })
+  async logout(@CurrentUser() user: AuthenticatedUser): Promise<{ success: boolean }> {
     // Advance the identity's session cutoff so this token (and any concurrent
     // ones) are rejected on their next use, not just cleared from this browser.
     await this.authService.logout(user);
-    res.clearCookie(TOKEN_COOKIE);
     return { success: true };
   }
 

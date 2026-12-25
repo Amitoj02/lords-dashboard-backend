@@ -59,11 +59,63 @@ export interface PanelSnapshot {
   live: boolean;
 }
 
+/** One `.txt` in the folder that holds the server's configs, or one folder below it. */
+export interface PanelConfigFile {
+  /** Relative to that folder, with `/` between a subfolder and the name. */
+  path: string;
+  size: number;
+  /** Exact to the second, so two changes in one second can look like one. */
+  modifiedAt: Date;
+}
+
+/** The setting that names the config the server reads when it starts. */
+export interface PanelStartConfig {
+  /** Null when the panel does not show it. */
+  file: string | null;
+  editable: boolean;
+}
+
+const CONFIG_PATH = /^(?:[A-Za-z0-9][A-Za-z0-9 _.-]*\/)?[A-Za-z0-9][A-Za-z0-9 _.-]*\.txt$/;
+
+/**
+ * Whether this names a file the dashboard may touch. The key reaches every file on
+ * the server, so nothing else keeps a path inside the configs folder.
+ */
+export function isConfigPath(path: string): boolean {
+  return CONFIG_PATH.test(path) && !path.includes('..');
+}
+
+export function assertConfigPath(path: string): void {
+  if (!isConfigPath(path)) throw new Error('Not the path of a config file.');
+}
+
+/** The panel takes an empty text as "empty this file" and says it went well. */
+export function assertNotEmpty(content: Buffer): void {
+  if (content.length === 0) throw new Error('An empty config file must not be written.');
+}
+
+/**
+ * The host puts the name into its start command without quotes, so a space would
+ * cut it in two and the server would look for a file that does not exist.
+ */
+export function assertStartable(file: string): void {
+  assertConfigPath(file);
+  if (file.includes('/')) throw new Error('The start config must be directly in the folder.');
+  if (file.includes(' ')) {
+    throw new GamePanelError(
+      'forbidden',
+      'The game server cannot start with a file that has a space in its name. Make a copy with another name and use that.',
+    );
+  }
+}
+
 export type GamePanelFailure =
   /** No usable answer: network failure, timeout, or the panel is erroring. */
   | 'unreachable'
   /** The panel does not accept our key, or the key cannot see this server. */
   | 'rejected'
+  /** The key works, but may not touch the files, or this deployment may only read them. */
+  | 'forbidden'
   /** The panel is refusing commands for now, e.g. while the installer runs. */
   | 'busy'
   /** We have asked too much, too quickly. */
@@ -82,6 +134,11 @@ export class GamePanelError extends Error {
   ) {
     super(message, { cause });
     this.name = 'GamePanelError';
+  }
+
+  /** Whether nobody answered at all. An answer leaves its status as the cause. */
+  get isSilence(): boolean {
+    return this.failure === 'unreachable' && typeof this.cause !== 'string';
   }
 }
 
@@ -112,4 +169,28 @@ export abstract class GamePanel {
    * lets an action answer with its result, not a confirmation that it worked.
    */
   abstract waitForStateChange(from: GameServerState | null, timeoutMs: number): Promise<void>;
+
+  /** False while this deployment may only read the server's files. */
+  abstract readonly canWriteConfigs: boolean;
+
+  /**
+   * Every config file on the server. The only way to learn whether one exists:
+   * a read can fail for many reasons, and a missing file does not stand out.
+   */
+  abstract listConfigFiles(): Promise<PanelConfigFile[]>;
+
+  /** The exact bytes, whatever their encoding and line endings. */
+  abstract readConfigFile(path: string): Promise<Buffer>;
+
+  /**
+   * Resolves when the panel says yes, which proves nothing: the file is emptied
+   * before it is filled, and either step can go wrong unnoticed. After a failure it
+   * may also have been written, or still be on its way. Only reading it back tells.
+   */
+  abstract writeConfigFile(path: string, content: Buffer): Promise<void>;
+
+  abstract startConfig(): Promise<PanelStartConfig>;
+
+  /** Takes effect the next time the server starts, for whatever reason it does. */
+  abstract setStartConfig(file: string): Promise<void>;
 }

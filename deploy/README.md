@@ -462,8 +462,10 @@ ssh ovh-lords 'cd ~/lords && docker compose -f docker-compose.yml -f docker-comp
 | White screen after deploy | Cached `index.html`. Caddy sends `no-store`; check the Cloudflare Cache Rule bypasses `/` and `/index.html` |
 | Everyone shares one rate limit | The throttler reads `cf-connecting-ip`; check Caddy's `trusted_proxies` list is current (`cloudflare.com/ips-v4`) |
 | API can't reach the DB | `APP_DB_PASSWORD` changed after first boot — see the rotation note above |
-| Game Server page says it is not set up | All three `GAME_PANEL_*` values in `.env`, **and** a `docker-compose.prod.yml` recent enough to pass them in — see [Game server controls](#game-server-controls-t-0311) |
+| Game Server page says it is not set up | `GAME_PANEL_URL`, `GAME_PANEL_SERVER_ID` and `GAME_PANEL_API_KEY` in `.env`, **and** a `docker-compose.prod.yml` recent enough to pass them in — see [Game server controls](#game-server-controls-t-0311) |
 | Game Server page says the credentials were rejected | The key was deleted on the panel, or its Allowed IPs no longer include this box |
+| Game Server page says the dashboard may not read or change the files | The panel account behind the key lacks a right that [Config files](#config-files) needs |
+| Configs can be opened but not put on the server | `GAME_PANEL_CONFIG_WRITES` is not `true` in `.env`, or the `docker-compose.prod.yml` on the box is too old to pass it in |
 | Deploy dies at `pulling images`: `pull access denied for minio/minio` | The box's `docker-compose.prod.yml` predates T-0308 — sync it from `main`. MinIO's images are gone from Docker Hub, and only the `profiles: [dev]` version keeps `pull` away from them |
 
 ### Memory
@@ -575,7 +577,8 @@ in *Allowed IPs*, so that a leaked key is useless anywhere else. It is shown onc
 The key can do **everything its owner can** on that panel, files included. To hand
 the dashboard less than that, add a second panel account as a user of the server
 with only `websocket.connect`, `control.start`, `control.stop`, `control.restart`
-and `settings.reinstall`, and make the key from that account.
+and `settings.reinstall`, and make the key from that account. For the config editor
+it also needs the rights under [Config files](#config-files).
 
 **2 — put it on the box.** `lords-deploy` writes neither file, so do this by hand:
 
@@ -606,6 +609,69 @@ capabilities: `control_game_server`, `reinstall_game_server` and
 be granted to Applicant, because that is every signed-in Discord user. Every action
 is in the audit log under `game_server.*`.
 
+### Config files
+
+Staff with `configure_game_server` can also read and change the server's config files
+(`/holdfastnaw-dedicated/configs` on the panel) and choose the one it starts with.
+The dashboard uses the same key, and keeps every version, encrypted, in the database.
+
+**Reading works as soon as the key does. Changing is off** until
+`GAME_PANEL_CONFIG_WRITES=true`. Two programs that write the same files undo each
+other's work, so switch it on last, in this order:
+
+1. **Deploy**, with `GAME_PANEL_CONFIG_WRITES=false` or not set. Copy the compose file to
+   the box first, because a deploy doesn't, and an older one leaves the setting out:
+   `scp docker-compose.prod.yml ovh-lords:~/lords/`, from a checkout of `main`.
+2. **Look.** Open the configs in the dashboard and press *Check again*. Every config
+   on the server must be there, and this stores a first copy of all of them. If it
+   says the account needs more rights, fix that before you go on.
+3. **Switch the GitHub upload off.** Disable the workflow in the old config repository
+   that uploads the files. From here on that repository is an archive.
+4. **Look again**, so that anything uploaded in between is stored too.
+5. **Switch it on.** Set `GAME_PANEL_CONFIG_WRITES=true` in `~/lords/.env` and
+   `up -d api`.
+
+To go back to reading only, set it to `false` and `up -d api` again. Nothing on the
+server changes and no version is lost.
+
+A panel account of its own needs these rights on top of the ones above:
+
+| Right | For |
+|---|---|
+| `file.read` | The list of files |
+| `file.read-content` | Opening one |
+| `file.create` | Writing. Most panel versions ask for this one even when the file exists |
+| `file.update` | Writing to a file that exists, on newer panel versions |
+| `startup.read` | Seeing which config the server starts with |
+| `startup.update` | Choosing another one |
+
+The panel cannot limit a key to one folder. The dashboard limits itself: it only
+touches `.txt` files in the configs folder and one level below it, and it never deletes
+or renames anything.
+
+**Before a reinstall** the dashboard stores what every config file holds. If the panel
+does not give the files out, it reinstalls anyway, because that is what repairs a server
+without files. The audit log then says "Its config files could not be saved first", and
+the newest version in the dashboard can be older than what the installer replaced.
+
+**After a restore with another `ENCRYPTION_KEY`** nobody can sign in, one event with a
+password stops the whole calendar, and the dashboard can't open the configs it stored.
+Put the old key back if you still have it. If it is lost, clear what only it could read:
+
+```bash
+cd ~/lords && docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  exec -T -e MYSQL_PWD="$(grep ^DB_PASSWORD= .env | cut -d= -f2-)" \
+  db mysql -u root lords_dashboard <<'SQL'
+UPDATE discord_identities SET access_token = NULL, refresh_token = NULL;
+UPDATE events SET server_password = NULL;
+SQL
+```
+
+The Discord tokens come back when people sign in. The passwords of events have to be typed
+again. Then sign in, open Game Server and press *Check again*: it stores what the server has
+now, and the configs open again. Older versions and drafts stay unreadable. A config with an
+open draft opens only after *Delete draft* in the list of configs.
+
 ---
 
 ## Rotating secrets
@@ -620,6 +686,7 @@ is in the audit log under `game_server.*`.
 
 `ENCRYPTION_KEY` has no key id or version in the transformer, so there is no way
 to decrypt existing ciphertext with a new key. Rotating it makes every stored
-Discord refresh token and event password permanently unreadable. Back the current
+Discord refresh token and event password, and the whole history of the game
+server's config files, permanently unreadable. Back the current
 value up somewhere you will still have in a year. Making this rotatable is
 tracked as an open regression risk (T-0002#0).

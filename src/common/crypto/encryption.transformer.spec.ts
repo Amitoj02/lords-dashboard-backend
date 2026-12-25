@@ -31,6 +31,12 @@ describe('encryption.transformer', () => {
     expect(() => decrypt(tampered)).toThrow();
   });
 
+  it('rejects a payload whose auth tag was shortened', () => {
+    const [iv, tag, data] = encrypt('secret').split('.');
+    const short = Buffer.from(tag, 'base64').subarray(0, 12).toString('base64');
+    expect(() => decrypt([iv, short, data].join('.'))).toThrow();
+  });
+
   it('throws when the key is not 64 hex chars', () => {
     process.env.ENCRYPTION_KEY = 'too-short';
     expect(() => encrypt('x')).toThrow(/ENCRYPTION_KEY/);

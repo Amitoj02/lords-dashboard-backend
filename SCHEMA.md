@@ -9,7 +9,8 @@ That collation is **case-insensitive, accent-insensitive and PAD SPACE**, and ev
 inherits it. For `UQ_members_username` (§3.2) that is load-bearing rather than incidental: `Panda`
 cannot be claimed while `panda` exists, `pánda` cannot either, and neither can `panda ` — deliberate
 anti-impersonation behaviour, obtained with no lower-cased shadow column, no generated column and no
-functional index. Nothing overrides it with a per-column `COLLATE`, on purpose.
+functional index. One column overrides it: `game_config_files.path` (§3.8) is `utf8mb4_bin`, because
+file names on the game server are case-sensitive and `Main.txt` and `main.txt` are two files there.
 
 This document is the normalized (3NF) data model derived from the Angular frontend
 (`lords-regiment-dashboard`): its `core/models`, `core/services`, every feature component, and the
@@ -31,8 +32,9 @@ TypeORM entities and the initial migration.
 4. **Derived values are never trusted from the client.** `holders`, `events_attended`,
    `attendance_percent`, `rsvp_counts`, `likes`, `file_count` are computed in the service layer (or via
    views); the schema stores the source rows, not the aggregate.
-5. **Sensitive data is encrypted at rest.** Discord OAuth tokens and event server passwords use an
-   AES-256-GCM column transformer (`ENCRYPTION_KEY`). They are never returned in normal responses.
+5. **Sensitive data is encrypted at rest.** Discord OAuth tokens, event server passwords and the
+   texts of the game server's config files use an AES-256-GCM column transformer (`ENCRYPTION_KEY`).
+   They are never returned in normal responses.
 6. **Soft-delete for anything reversible / GDPR-relevant.** `members`, `events`, `gallery_items`,
    `regiments` use `deleted_at`. Audit rows are **retained** and anonymised, never purged.
 7. **Discord snowflakes are strings.** `discord_user_id`, `discord_server_id`, `discord_role_id` are
@@ -44,11 +46,11 @@ TypeORM entities and the initial migration.
 
 | Aspect | Rule |
 | --- | --- |
-| Primary keys | `char(12)` **short-id** (base62, app-generated) for user-facing entities (T-0082, see § Identifier scheme); `varchar(36)` uuid for the retained-opaque set (`discord_identities`, `discord_sync_jobs`); `bigint` auto-increment for `audit_log_entries` (UI shows numeric ids); composite PKs for pure join tables. |
+| Primary keys | `char(12)` **short-id** (base62, app-generated) for user-facing entities (T-0082, see § Identifier scheme); `varchar(36)` uuid for the retained-opaque set (`discord_identities`, `discord_sync_jobs`); `bigint` auto-increment for `audit_log_entries` (UI shows numeric ids) and `game_config_changes` (the number is the order things happened in); composite PKs for pure join tables. |
 | Timestamps | `created_at`, `updated_at` on every entity; `deleted_at` where soft-deleted. **All date columns are `datetime(6)`, not `timestamp`** — avoids the MySQL `timestamp` 2038 cap (future event dates) and implicit tz conversion. Values are stored UTC by application convention. |
 | Indexes | Every FK column is indexed. For composite-PK junctions the **trailing** column gets its own explicit index (the PK only covers the leading column) so reverse lookups ("my RSVPs", "my likes") stay fast. |
 | ON DELETE | Junction/child rows `CASCADE` with their parent. References into the append-only `audit_log_entries` and `regiments.owner_member_id` use `SET NULL` so history/ownership survive a member purge. See each table. |
-| Money/secret | encrypted `text` via transformer. |
+| Money/secret | encrypted `text` via transformer; `mediumtext` for `game_config_versions.content`, because encrypting makes a text a third longer and a whole config no longer fits into `text`. |
 | Strings | snowflakes `varchar(20)`; tags `varchar(40)`; URLs `varchar(512)`; IANA tz `varchar(40)`. |
 | FK naming | `<entity>_id`. Junctions named `<owner>_<related>` (e.g. `event_attendees`). |
 
@@ -97,6 +99,8 @@ uses `@IsShortId()` / `ParseShortIdPipe` in place of `@IsUUID()` / `ParseUUIDPip
 | `bot_connection_status` | `idle`, `checking`, `connected`, `error` | `discord_connections.connection_status` |
 | `notification_tone` | `info`, `warn`, `ok` | `notifications.tone` |
 | `account_deletion_status` | `pending_discord_confirmation`, `confirmed`, `executed`, `cancelled` | `account_deletion_requests.status` |
+| `game_config_change_kind` | `found`, `draft`, `put`, `start` | `game_config_changes.kind` |
+| `game_config_change_outcome` | `done`, `not_written`, `cut_off`, `replaced` | `game_config_changes.outcome` |
 
 Open/extensible sets stored as `varchar` (not `ENUM`) so values can be added without a migration:
 `audit_log_entries.action` (catalogued in `audit_actions`), `role_permissions.capability`,
@@ -461,10 +465,11 @@ Capabilities & **default grants** (Owner column is locked = always granted):
 
 > **The three game server capabilities** (T-0311) are separate powers, not levels: none implies another,
 > and any one of them is enough to *see* the server. **Control** is start / stop / restart, and kill once
-> the server is already stopping. **Reinstall** can delete or modify the server's files. **Configure** is
-> reserved for the config editor and gates no endpoint yet. None can be granted to `Applicant`. The
-> feature has no tables: the hosting panel holds the server's state, and `audit_log_entries` holds what
-> staff did to it, as `game_server.*`.
+> the server is already stopping. **Reinstall** can delete or modify the server's files. **Configure**:
+> edit the server's config files, including its passwords and the commands it runs. Whoever holds it can
+> read the admin password and write `rc` lines the server executes by itself, a restart included. None can
+> be granted to `Applicant`. The hosting panel holds the server's state and `audit_log_entries` holds what
+> staff did to it, as `game_server.*`; the only tables are those of the config files (§3.8).
 
 > Adding a capability needs no migration: `capability` is `varchar(60)`, and
 > `seedRolePermissions` is tier 1 but insert-only per row, so the new default grants back-fill onto a
@@ -912,6 +917,84 @@ broken by — the gateway. Key columns beyond the obvious:
 
 ---
 
+### 3.8 Game server configs
+
+The files on the game server are the only live copy. These tables hold every text ever seen there, the
+drafts that are not there yet, and the journal that makes a write to the server safe. All queries go
+through `ConfigStoreService` (`src/game-server/configs/config-store.service.ts`).
+
+What is on the server now is not a column: it is the newest version of a file that has `live_at`. The
+state after change N is, per file, the newest version with `live_at` and `change_id <= N`. So every
+recorded moment is a backup, and there is no table for backups or for drafts.
+
+#### `game_config_files`
+One row per file ever seen in the configs folder. Rows are never deleted, because the history hangs on
+them.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | char(12) PK | short id |
+| `regiment_id` | char(12) NOT NULL | FK → `regiments.id` ON DELETE CASCADE |
+| `path` | varchar(160) **COLLATE utf8mb4_bin** NOT NULL | relative to the configs folder, `/` between folders. Case-sensitive, like the server |
+| `is_config` | boolean NOT NULL DEFAULT false | set the first time a file directly in the folder holds a round, and never taken away. Other files are shared: configs import them |
+| `title` | varchar(80) NULL | what people call it. NULL ⇒ a name made from the file name |
+| `copied_from_id` | char(12) NULL | FK → itself, ON DELETE SET NULL. The config that a copy was made from. Until the copy is on the server, that one tells which passwords are right today |
+| `archived_at` | datetime(6) NULL | hidden from the list |
+| `draft_change_id` | bigint NULL | FK → `game_config_changes.id` ON DELETE SET NULL. The one open draft, and **the lock between two officers**: a save is an `UPDATE … WHERE draft_change_id` still names the draft it takes the place of, and needs exactly one affected row |
+| `works_change_id` | bigint NULL | FK → `game_config_changes.id` ON DELETE SET NULL. The state somebody marked as working |
+| `server_size` | int NULL | bytes, from the folder list. NULL ⇒ not on the server |
+| `server_modified_at` | datetime(6) NULL | from the folder list |
+| `seen_at` | datetime(6) NULL | when the file was last compared with the server. The oldest one is the last complete look |
+| `created_at` / `updated_at` | datetime(6) NOT NULL | |
+
+Indexes: `UQ_game_config_files_path` UNIQUE(regiment_id, path).
+
+#### `game_config_changes` (append-only)
+The history, and the journal for writes. A put is stored here before its first byte goes out and closed
+once the result was read back; an open row blocks every other write, also after a crash. The audit log
+cannot do this job, because `record()` swallows its own failures.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint PK auto-increment | the order things happened in |
+| `regiment_id` | char(12) NOT NULL | FK → `regiments.id` ON DELETE CASCADE |
+| `kind` | enum `game_config_change_kind` NOT NULL | `found`: a text that turned up on the server without the dashboard. `start`: the server was told to start with another config |
+| `config_id` | char(12) NULL | FK → `game_config_files.id` ON DELETE CASCADE. The config it was done through; NULL for `found` |
+| `member_id` | char(12) NULL | FK → `members.id` ON DELETE SET NULL |
+| `source_change_id` | bigint NULL | FK → itself, ON DELETE SET NULL. A draft: the draft or version it was made from, NULL for the first one of a copy. A put: the draft or the earlier state it sends |
+| `start_file` / `start_file_before` | varchar(200) NULL | only for `start` |
+| `created_at` | datetime(6) NOT NULL | |
+| `sent_at` | datetime(6) NULL | set before **every** attempt, because a write without an answer can still arrive half a minute later |
+| `finished_at` | datetime(6) NULL | NULL ⇒ nobody knows yet how it ended |
+| `outcome` | enum `game_config_change_outcome` NULL | `replaced`: somebody else's text was found there |
+
+Indexes: `IDX_game_config_changes_open` (regiment_id, finished_at), `IDX_game_config_changes_config`
+(config_id, id).
+
+#### `game_config_versions` (child, 1—*, append-only)
+The exact bytes of one file in one change. `sent_at` and `live_at` are the only columns ever set later,
+with `update()`: `save()` would encrypt the text again.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | char(12) PK | short id |
+| `change_id` | bigint NOT NULL | FK → `game_config_changes.id` ON DELETE CASCADE |
+| `file_id` | char(12) NOT NULL | FK → `game_config_files.id` ON DELETE CASCADE |
+| `base_version_id` | char(12) NULL | FK → itself, ON DELETE SET NULL. Only in a draft: the server's version of this file that the text was made from, NULL ⇒ there was none. What somebody changed there since is what a put of the draft can take back. Where a later version came with a put of this draft, or of one that it was made from, that one counts instead |
+| `content` | mediumtext NOT NULL | **encrypted, holds passwords.** `b64:` + base64 of the bytes, so that any encoding and an empty file survive. `select: false`: no list can load it by accident |
+| `fingerprint` | char(64) NOT NULL | HMAC-SHA256 of the bytes, to compare without decrypting. Keyed, because a plain hash would let a reader of the database try out passwords. The key is derived from `ENCRYPTION_KEY` |
+| `size` | int NOT NULL | bytes |
+| `sent_at` | datetime(6) NULL | when this file last went out to the server. Taken back once it is known that nothing of it arrived, so **a closed change with `sent_at` and without `live_at` left the beginning of this text there**. The file counts as incomplete until a newer text is live |
+| `live_at` | datetime(6) NULL | since when the server has had this text. NULL ⇒ it was never seen there |
+
+Indexes: `UQ_game_config_versions_change_file` UNIQUE(change_id, file_id),
+`IDX_game_config_versions_file` (file_id, change_id).
+
+> If `ENCRYPTION_KEY` is lost or changed, these texts can no longer be read. The files on the game server
+> are not affected, and the next look stores what they hold now.
+
+---
+
 ## 4. Entity-relationship summary
 
 ```
@@ -921,6 +1004,12 @@ regiments ─1:*─ regiment_documents        (PK (regiment_id, slug); author SE
 regiments ─1:*─ {members, ranks, medals, events, gallery_items, applications,
                  audit_log_entries, notifications, service_record_entries, role_permissions}
 accent_tones ─1:*─ regiments (by key)
+regiments ─1:*─ {game_config_files, game_config_changes}
+game_config_files ─1:0..1─ game_config_changes   (draft_change_id, and works_change_id)
+game_config_files ─*:0..1─ game_config_files     (copied_from_id)
+game_config_changes ─1:*─ game_config_versions ─*:1─ game_config_files
+game_config_versions ─*:0..1─ game_config_versions (base_version_id)
+game_config_changes ─*:0..1─ members             (SET NULL: the history outlives the member)
 
 discord_identities ─1:0..1─ members       (identity = account; member created at application time)
 discord_identities ─1:*─ applications      (application *─0..1 members via promoted_member_id)
@@ -972,8 +1061,8 @@ the session.
    member or seeded owner), load it and bump `last_seen_at`. Otherwise the session is identity-only —
    the frontend routes such users to `/apply`. No member row is created here.
 6. Issue a **JWT** `{ sub: identity.id, mid: member?.id ?? null, did: discord_user_id, role, rid:
-   regiment_id }`; redirect to `FRONTEND_AUTH_SUCCESS_REDIRECT` with a short-lived handoff (or set an
-   httpOnly cookie).
+   regiment_id }`; redirect to `FRONTEND_AUTH_SUCCESS_REDIRECT` with it in the URL fragment. The API
+   takes it from the `Authorization` header only.
 
 ### Endpoints (this phase)
 
@@ -982,7 +1071,7 @@ the session.
 | GET | `/api/auth/discord` | public | Begin OAuth — redirect to Discord |
 | GET | `/api/auth/discord/callback` | public | Handle code, upsert identity+member, issue JWT |
 | GET | `/api/auth/me` | member | Return `CurrentUser` projection |
-| POST | `/api/auth/logout` | member | Invalidate session (clear cookie) |
+| POST | `/api/auth/logout` | member | Invalidate every token issued before |
 
 `CurrentUser` projection (exact frontend shape): `{ id, name, rank, role, discordTag, discordLinked,
 avatarUrl }`. When the identity has no linked member, `/auth/me` returns the identity-derived subset

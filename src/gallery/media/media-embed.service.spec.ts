@@ -22,7 +22,7 @@ const htmlResponse = (html: string, url = 'https://medal.tv/clip/abc123') => ({
 const imageResponse = (
   contentType = 'image/jpeg',
   url = 'https://cdn.medal.tv/clip/abc.png',
-  bytes = new Uint8Array([1, 2, 3]),
+  bytes: Uint8Array = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'),
   contentLength: string | null = null,
 ) => ({
   ok: true,
@@ -154,6 +154,18 @@ describe('MediaEmbedService', () => {
       const second = await service.getMedalThumbnail('abc123');
       expect(second?.buffer).toEqual(first?.buffer);
       expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
+    });
+
+    it('returns null when the picture is only called one', async () => {
+      const service = makeService();
+      global.fetch = jest.fn((url: string) =>
+        Promise.resolve(
+          url.includes('cdn.medal.tv')
+            ? imageResponse('image/png', url, Buffer.from('{"id":"g1"}'))
+            : htmlResponse('<meta property="og:image" content="https://cdn.medal.tv/a.png">'),
+        ),
+      ) as unknown as typeof fetch;
+      expect(await service.getMedalThumbnail('abc123')).toBeNull();
     });
 
     it('returns null for an invalid clip id (no outbound fetch)', async () => {

@@ -1,19 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { AppConfig } from '../../config/configuration';
 import { SessionContextService } from '../session-context.service';
 import { AuthenticatedUser } from '../types/authenticated-user.interface';
 import { JwtPayload } from '../types/jwt-payload.interface';
-
-/** Reads the JWT from `Authorization: Bearer` or the `access_token` cookie. */
-const cookieExtractor = (req: Request): string | null => {
-  const cookies = req.cookies as Record<string, string> | undefined;
-  const token = cookies?.access_token;
-  return typeof token === 'string' ? token : null;
-};
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -22,10 +14,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private readonly sessionContext: SessionContextService,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromExtractors([
-        ExtractJwt.fromAuthHeaderAsBearerToken(),
-        cookieExtractor,
-      ]),
+      // Never from a cookie. A browser adds those to a request by itself, whoever started it,
+      // while this header has to come from the page that holds the token.
+      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: config.get('jwt', { infer: true }).secret,
     });

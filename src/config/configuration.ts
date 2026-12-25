@@ -152,6 +152,12 @@ export interface GameServerConfig {
    * so the page can be built and tested without a real one.
    */
   mock: boolean;
+  /**
+   * Whether the dashboard may change config files on the real server and choose the
+   * one it starts with. Off until the owner says so, because a second program that
+   * still uploads the same files would undo what staff put there.
+   */
+  configWrites: boolean;
 }
 
 /**
@@ -263,6 +269,7 @@ export default (): AppConfig => {
       // there, a missing key must read as "not set up" rather than show staff a
       // pretend server that looks healthy whatever the real one is doing.
       mock: toBool(process.env.GAME_PANEL_MOCK, !isProd && !process.env.GAME_PANEL_API_KEY),
+      configWrites: toBool(process.env.GAME_PANEL_CONFIG_WRITES, false),
     },
   };
 };

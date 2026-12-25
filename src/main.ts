@@ -9,6 +9,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { AppConfig } from './config/configuration';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { acceptLargeDrafts } from './game-server/configs/large-drafts';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: false });
@@ -75,6 +76,7 @@ async function bootstrap(): Promise<void> {
   });
 
   app.setGlobalPrefix(apiPrefix);
+  acceptLargeDrafts(app, apiPrefix);
 
   // Validate and transform every incoming payload; strip unknown properties.
   app.useGlobalPipes(

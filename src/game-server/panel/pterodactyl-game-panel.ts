@@ -2,11 +2,17 @@ import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { GameServerCondition, GameServerPowerSignal, GameServerState } from '../../common/enums';
 import { GameServerConfig } from '../../config/configuration';
 import {
+  assertConfigPath,
+  assertNotEmpty,
+  assertStartable,
   GamePanel,
   GamePanelError,
+  isConfigPath,
+  PanelConfigFile,
   PanelServerDetails,
   PanelServerReading,
   PanelSnapshot,
+  PanelStartConfig,
   readingOf,
   toGameServerState,
 } from './game-panel';
@@ -14,6 +20,13 @@ import { FeedCredentials, FeedSocket, PterodactylLiveFeed } from './pterodactyl-
 
 /** Ceiling on each call, so a hung panel cannot hold a dashboard request open. */
 const FETCH_TIMEOUT_MS = 6_000;
+/** The panel fetches a file from another machine and gives that up to 15s. */
+const READ_FILE_TIMEOUT_MS = 15_000;
+/**
+ * Hanging up does not stop a write, it only leaves us not knowing how it ended. So
+ * this outlasts the panel's own 15s by enough for a slow start on either side.
+ */
+const WRITE_FILE_TIMEOUT_MS = 35_000;
 /**
  * Connections to try within that time before saying the panel cannot be reached.
  * At worst we have seen 6 in 10 go unanswered, which this brings down to about 1
@@ -29,6 +42,13 @@ const CONNECT_ATTEMPTS = 8;
 const DETAILS_TTL_MS = 2_000;
 /** The panel itself caches this answer for 20s, so asking faster gains nothing. */
 const DELAYED_READING_TTL_MS = 5_000;
+
+/**
+ * As the panel sees it, which is from the server's own root. With the container's
+ * `/home/container` in front it would create that folder, and the game never looks there.
+ */
+const CONFIGS_FOLDER = '/holdfastnaw-dedicated/configs';
+const START_CONFIG_VARIABLE = 'SERVER_CONFIG_PATH';
 
 const MIB = 1024 * 1024;
 
@@ -72,6 +92,35 @@ interface ResourceAttributes {
     network_tx_bytes?: number;
     uptime?: number;
   };
+}
+
+/** One entry of `GET /servers/{id}/files/list`. */
+interface FileAttributes {
+  name: string;
+  size: number;
+  is_file: boolean;
+  modified_at: string;
+}
+
+/** One entry of `GET /servers/{id}/startup`. The other entries can be passwords. */
+interface VariableAttributes {
+  env_variable: string;
+  server_value: string | null;
+  default_value: string | null;
+  is_editable: boolean;
+}
+
+interface PanelList<T> {
+  data: { attributes: T }[];
+}
+
+interface PanelRequest {
+  method?: 'GET' | 'POST' | 'PUT';
+  json?: unknown;
+  /** Sent as it is. As JSON, the panel would save a config as one quoted line. */
+  raw?: Buffer;
+  timeoutMs?: number;
+  failure?: (status: number) => GamePanelError;
 }
 
 /**
@@ -173,12 +222,12 @@ export class PterodactylGamePanel extends GamePanel implements OnModuleDestroy {
   }
 
   async sendPowerSignal(signal: GameServerPowerSignal): Promise<void> {
-    await this.post('/power', { signal });
+    await this.send('/power', { method: 'POST', json: { signal } });
     this.delayed.forget();
   }
 
   async reinstall(): Promise<void> {
-    await this.post('/settings/reinstall');
+    await this.send('/settings/reinstall', { method: 'POST' });
     // The panel marks the server as installing before it answers, so forgetting
     // what we knew is enough for the next read to say so.
     this.details.forget();
@@ -187,6 +236,69 @@ export class PterodactylGamePanel extends GamePanel implements OnModuleDestroy {
 
   waitForStateChange(from: GameServerState | null, timeoutMs: number): Promise<void> {
     return this.feed.waitForChange(from, timeoutMs);
+  }
+
+  get canWriteConfigs(): boolean {
+    return this.settings.configWrites;
+  }
+
+  async listConfigFiles(): Promise<PanelConfigFile[]> {
+    const entries = await this.listFolder(CONFIGS_FOLDER);
+    const files = toConfigFiles(entries);
+    // One at a time: every new connection to this panel is a chance to fail.
+    for (const { name, is_file } of entries) {
+      const folder = `${name}/`;
+      if (is_file || !isConfigPath(`${folder}any.txt`)) continue;
+      files.push(...toConfigFiles(await this.listFolder(`${CONFIGS_FOLDER}/${name}`), folder));
+    }
+    return files;
+  }
+
+  async readConfigFile(path: string): Promise<Buffer> {
+    assertConfigPath(path);
+    const response = await this.request(`/files/contents?${fileQuery(path)}`, {
+      timeoutMs: READ_FILE_TIMEOUT_MS,
+      failure: fileFailureFor,
+    });
+    try {
+      // Not text(): that drops a byte order mark and replaces what is not UTF-8.
+      return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      throw noAnswer(error);
+    }
+  }
+
+  async writeConfigFile(path: string, content: Buffer): Promise<void> {
+    assertConfigPath(path);
+    assertNotEmpty(content);
+    this.assertMayWrite();
+    await this.send(`/files/write?${fileQuery(path)}`, {
+      method: 'POST',
+      raw: content,
+      timeoutMs: WRITE_FILE_TIMEOUT_MS,
+      failure: fileFailureFor,
+    });
+  }
+
+  async startConfig(): Promise<PanelStartConfig> {
+    const answer = await this.get<PanelList<VariableAttributes>>('/startup', fileFailureFor);
+    const variable = attributesOf(answer).find(
+      ({ env_variable }) => env_variable === START_CONFIG_VARIABLE,
+    );
+    return {
+      file: variable?.server_value || variable?.default_value || null,
+      editable: variable?.is_editable === true,
+    };
+  }
+
+  async setStartConfig(file: string): Promise<void> {
+    assertStartable(file);
+    this.assertMayWrite();
+    await this.send('/startup/variable', {
+      method: 'PUT',
+      json: { key: START_CONFIG_VARIABLE, value: file },
+      failure: fileFailureFor,
+    });
   }
 
   /**
@@ -207,30 +319,44 @@ export class PterodactylGamePanel extends GamePanel implements OnModuleDestroy {
     return { url: data.socket, token: data.token };
   }
 
-  private async get<T>(path: string): Promise<T> {
-    const response = await this.request('GET', path);
+  private assertMayWrite(): void {
+    if (this.canWriteConfigs) return;
+    throw new GamePanelError(
+      'forbidden',
+      'This dashboard may only read the files on the game server. Changing them has not been switched on.',
+    );
+  }
+
+  private async listFolder(folder: string): Promise<FileAttributes[]> {
+    const query = `directory=${encodeURIComponent(folder)}`;
+    return attributesOf(
+      await this.get<PanelList<FileAttributes>>(`/files/list?${query}`, fileFailureFor),
+    );
+  }
+
+  private async get<T>(path: string, failure?: PanelRequest['failure']): Promise<T> {
+    const response = await this.request(path, { failure });
     try {
       return (await response.json()) as T;
     } catch (error) {
-      throw new GamePanelError(
-        'unreachable',
-        'The game server host sent an answer the dashboard could not read.',
-        error,
-      );
+      // Only the kind of error: a parser quotes what it could not read, which can be
+      // a password or a token, and the cause is logged.
+      throw unreadable((error as Error).name);
     }
   }
 
-  private async post(path: string, body?: unknown): Promise<void> {
-    const response = await this.request('POST', path, body);
+  private async send(path: string, options: PanelRequest): Promise<void> {
+    const response = await this.request(path, options);
     // Nothing useful comes back; let go of the connection.
     await response.body?.cancel();
   }
 
   /** The one place that talks to the panel over HTTP, and the only user of the key. */
-  private async request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response> {
+  private async request(path: string, options: PanelRequest): Promise<Response> {
+    const { method = 'GET', json, raw, timeoutMs = FETCH_TIMEOUT_MS } = options;
     const { panelUrl, serverId, apiKey } = this.settings;
     // One deadline for every attempt, so starting over cannot outlast the ceiling.
-    const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(timeoutMs);
     let response: Response;
     try {
       response = await reconnecting(() =>
@@ -239,9 +365,9 @@ export class PterodactylGamePanel extends GamePanel implements OnModuleDestroy {
           headers: {
             Authorization: `Bearer ${apiKey}`,
             Accept: 'application/json',
-            'Content-Type': 'application/json',
+            'Content-Type': raw ? 'text/plain' : 'application/json',
           },
-          body: body === undefined ? undefined : JSON.stringify(body),
+          body: raw ? new Uint8Array(raw) : json === undefined ? undefined : JSON.stringify(json),
           // The panel has no reason to send us elsewhere, and following would mean
           // taking orders about the regiment's server from wherever it pointed.
           redirect: 'error',
@@ -249,15 +375,11 @@ export class PterodactylGamePanel extends GamePanel implements OnModuleDestroy {
         }),
       );
     } catch (error) {
-      throw new GamePanelError(
-        'unreachable',
-        'The game server host is not responding. Try again in a moment.',
-        error,
-      );
+      throw noAnswer(error);
     }
     if (response.ok) return response;
     await response.body?.cancel();
-    throw failureFor(response.status);
+    throw (options.failure ?? failureFor)(response.status);
   }
 }
 
@@ -298,6 +420,46 @@ function neverConnected(error: unknown): boolean {
   );
 }
 
+function noAnswer(cause: unknown): GamePanelError {
+  return new GamePanelError(
+    'unreachable',
+    'The game server host is not responding. Try again in a moment.',
+    cause,
+  );
+}
+
+function unreadable(cause: string): GamePanelError {
+  return new GamePanelError(
+    'unreachable',
+    'The game server host sent an answer the dashboard could not read.',
+    cause,
+  );
+}
+
+/**
+ * The same for calls about files and the start setting, where two answers mean
+ * something else: a key that starts the server may still not open its files, and
+ * "not found" is about the file.
+ */
+function fileFailureFor(status: number): GamePanelError {
+  switch (status) {
+    case 403:
+      return new GamePanelError(
+        'forbidden',
+        'The dashboard may not read or change the files on the game server. Its account on the hosting panel needs more rights.',
+        `HTTP ${status}`,
+      );
+    case 404:
+      return new GamePanelError(
+        'unreachable',
+        'The game server host could not find the file. Check the server again.',
+        `HTTP ${status}`,
+      );
+    default:
+      return failureFor(status);
+  }
+}
+
 /** Turn a refusal into something the person at the dashboard can act on. */
 function failureFor(status: number): GamePanelError {
   const cause = `HTTP ${status}`;
@@ -334,6 +496,26 @@ function failureFor(status: number): GamePanelError {
         cause,
       );
   }
+}
+
+function fileQuery(path: string): string {
+  return `file=${encodeURIComponent(`${CONFIGS_FOLDER}/${path}`)}`;
+}
+
+/** An answer without a list must not pass for an empty one: that would read as "no files". */
+function attributesOf<T>(answer: PanelList<T>): T[] {
+  if (!Array.isArray(answer?.data)) throw unreadable('no list in the answer');
+  return answer.data.map(({ attributes }) => attributes);
+}
+
+function toConfigFiles(entries: FileAttributes[], folder = ''): PanelConfigFile[] {
+  return entries
+    .filter(({ name, is_file }) => is_file && isConfigPath(folder + name))
+    .map(({ name, size, modified_at }) => ({
+      path: folder + name,
+      size,
+      modifiedAt: new Date(modified_at),
+    }));
 }
 
 function toDetails({ attributes: server }: { attributes: ServerAttributes }): PanelServerDetails {

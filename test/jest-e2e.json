@@ -2,8 +2,9 @@
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": ".",
   "testEnvironment": "node",
-  "//": "maxWorkers 1: the e2e suites share one MySQL database and mutate shared, single-tenant rows (permission matrix, bot settings), so they must run serially to be deterministic.",
+  "//": "maxWorkers 1: the e2e suites share one MySQL database and mutate shared, single-tenant rows (permission matrix, bot settings), so they must run serially to be deterministic. testTimeout is the limit for hooks too: each suite starts the whole API in its beforeAll, which can take longer than the usual 5 seconds on a busy machine.",
   "maxWorkers": 1,
+  "testTimeout": 60000,
   "testRegex": ".e2e-spec.ts$",
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"
