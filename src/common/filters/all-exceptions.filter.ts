@@ -13,6 +13,8 @@ interface ErrorBody {
   statusCode: number;
   error: string;
   message: string | string[];
+  code?: string;
+  details?: object;
   path: string;
   timestamp: string;
 }
@@ -21,6 +23,11 @@ interface ErrorBody {
  * Catches every thrown error and renders a consistent JSON envelope.
  * Internal errors never leak stack traces or driver details to the client;
  * they are logged server-side and surfaced as a generic 500.
+ *
+ * An exception may say more than a sentence by carrying `code` (which of several
+ * refusals this is) and `details` (what the client needs to deal with it):
+ * `new ConflictException({ message, code: 'newer_draft', details: { … } })`.
+ * Anything else it carries is dropped, so nothing gets out by accident.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -34,6 +41,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
     let error = 'InternalServerError';
+    let code: string | undefined;
+    let details: object | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -44,8 +53,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
         const body = res as Record<string, unknown>;
         message = (body.message as string | string[]) ?? exception.message;
         error = (body.error as string) ?? exception.name;
+        if (typeof body.code === 'string') code = body.code;
+        if (typeof body.details === 'object' && body.details !== null) details = body.details;
       }
       if (error === 'InternalServerError') error = exception.name;
+    } else if (isBodyTooLarge(exception)) {
+      status = HttpStatus.PAYLOAD_TOO_LARGE;
+      message = 'This is too large to save.';
+      error = 'PayloadTooLarge';
     } else if (exception instanceof QueryFailedError) {
       // Map common MySQL integrity errors to a 409 without leaking SQL.
       const driverCode = (exception as QueryFailedError & { code?: string }).code;
@@ -66,6 +81,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       error,
       message,
+      code,
+      details,
       path: request.url,
       timestamp: new Date().toISOString(),
     };
@@ -76,4 +93,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     response.status(status).json(body);
   }
+}
+
+/** The body parser runs before Nest does, so its refusal is a plain error with a type. */
+function isBodyTooLarge(exception: unknown): boolean {
+  return exception instanceof Error && 'type' in exception && exception.type === 'entity.too.large';
 }

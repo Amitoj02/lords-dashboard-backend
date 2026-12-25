@@ -197,6 +197,69 @@ const ACTIONS = [
     label: 'Game server reinstalled',
     defaultSeverity: AuditSeverity.Warn,
   },
+  // Game server configs. Warn marks what reaches the server, and every time a
+  // password leaves the dashboard. Drafts and housekeeping are Info. The entries name
+  // files, configs and change numbers, never a value: they can be copied to Discord.
+  {
+    code: 'game_server.config_put',
+    label: 'Game server config put on the server',
+    defaultSeverity: AuditSeverity.Warn,
+  },
+  {
+    code: 'game_server.config_went_back',
+    label: 'Game server config taken back to an earlier version',
+    defaultSeverity: AuditSeverity.Warn,
+  },
+  {
+    code: 'game_server.config_start',
+    label: 'Game server set to start with another config',
+    defaultSeverity: AuditSeverity.Warn,
+  },
+  {
+    code: 'game_server.config_draft_saved',
+    label: 'Game server config draft saved',
+    defaultSeverity: AuditSeverity.Info,
+  },
+  {
+    code: 'game_server.config_draft_deleted',
+    label: 'Game server config draft deleted',
+    defaultSeverity: AuditSeverity.Info,
+  },
+  {
+    code: 'game_server.config_created',
+    label: 'Game server config created',
+    defaultSeverity: AuditSeverity.Info,
+  },
+  {
+    code: 'game_server.config_renamed',
+    label: 'Game server config renamed',
+    defaultSeverity: AuditSeverity.Info,
+  },
+  {
+    code: 'game_server.config_marked',
+    label: 'Version of a game server config marked as working',
+    defaultSeverity: AuditSeverity.Info,
+  },
+  {
+    code: 'game_server.config_archived',
+    label: 'Game server config archived',
+    defaultSeverity: AuditSeverity.Info,
+  },
+  {
+    code: 'game_server.config_revealed',
+    label: 'Password in a game server config revealed',
+    defaultSeverity: AuditSeverity.Warn,
+  },
+  {
+    code: 'game_server.config_downloaded',
+    label: 'Game server config downloaded with its passwords',
+    defaultSeverity: AuditSeverity.Warn,
+  },
+  {
+    code: 'game_server.config_found',
+    label: 'Game server config changed outside the dashboard',
+    defaultSeverity: AuditSeverity.Warn,
+  },
 ];
 
 export async function seedAuditActions(ds: DataSource): Promise<void> {

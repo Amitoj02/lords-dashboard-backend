@@ -1,25 +1,15 @@
-import {
-  ConflictException,
-  HttpException,
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.interface';
-import {
-  GameServerAvailability,
-  GameServerCondition,
-  GameServerPowerSignal,
-} from '../common/enums';
+import { GameServerAvailability, GameServerPowerSignal } from '../common/enums';
+import { ConfigLiveService } from './configs/config-live.service';
 import {
   acceptsCommands,
   availableSignals,
   GameServerStatusDto,
 } from './dto/game-server-status.dto';
+import { CONDITION_PHRASE, describe, NOT_CONFIGURED, toHttpException } from './panel-failures';
 import { GamePanel, GamePanelError, GamePanelFailure, PanelSnapshot } from './panel/game-panel';
-
-const NOT_CONFIGURED = 'Game server controls have not been set up on this deployment.';
 
 /**
  * How long an action waits to see its effect before answering. The real server
@@ -28,24 +18,15 @@ const NOT_CONFIGURED = 'Game server controls have not been set up on this deploy
  */
 const SETTLE_MS = 2_000;
 
-/** Finishes the sentence "The server is …". */
-const CONDITION_PHRASE: Record<GameServerCondition, string> = {
-  [GameServerCondition.Ready]: 'ready',
-  [GameServerCondition.Installing]: 'being installed',
-  [GameServerCondition.InstallFailed]: 'not installed, because its last installation failed',
-  [GameServerCondition.ReinstallFailed]: 'recovering from a failed reinstall',
-  [GameServerCondition.Suspended]: 'suspended by its host',
-  [GameServerCondition.Maintenance]: 'on a machine that is under maintenance',
-  [GameServerCondition.Transferring]: 'being moved to another machine',
-  [GameServerCondition.RestoringBackup]: 'being restored from a backup',
-};
-
 const SIGNAL_PARTICIPLE: Record<GameServerPowerSignal, string> = {
   [GameServerPowerSignal.Start]: 'started',
   [GameServerPowerSignal.Stop]: 'stopped',
   [GameServerPowerSignal.Restart]: 'restarted',
   [GameServerPowerSignal.Kill]: 'forcibly stopped',
 };
+
+/** The signals after which the server reads its configs again. */
+const READS_CONFIGS = new Set([GameServerPowerSignal.Start, GameServerPowerSignal.Restart]);
 
 /**
  * The regiment's Holdfast server, as staff operate it from the dashboard
@@ -61,6 +42,7 @@ export class GameServerService {
   constructor(
     private readonly panel: GamePanel,
     private readonly audit: AuditService,
+    private readonly configs: ConfigLiveService,
   ) {}
 
   /**
@@ -69,17 +51,20 @@ export class GameServerService {
    */
   async getStatus(): Promise<GameServerStatusDto> {
     if (!this.panel.configured) {
-      return GameServerStatusDto.unseen(GameServerAvailability.NotConfigured, NOT_CONFIGURED);
+      return GameServerStatusDto.unseen(GameServerAvailability.NotConfigured, NOT_CONFIGURED, null);
     }
     try {
       const snapshot = await this.panel.snapshot();
       this.loggedFailure = null;
-      return GameServerStatusDto.from(snapshot);
+      const uptimeMs = snapshot.reading?.uptimeMs ?? null;
+      const startedAt = uptimeMs === null ? null : new Date(Date.now() - uptimeMs);
+      return GameServerStatusDto.from(snapshot, await this.configs.statusPart(startedAt));
     } catch (error) {
       if (!(error instanceof GamePanelError)) throw error;
       if (this.loggedFailure !== error.failure) this.logger.warn(describe(error));
       this.loggedFailure = error.failure;
-      return GameServerStatusDto.unseen(GameServerAvailability.Unavailable, error.message);
+      const config = await this.configs.statusPart(null);
+      return GameServerStatusDto.unseen(GameServerAvailability.Unavailable, error.message, config);
     }
   }
 
@@ -92,27 +77,29 @@ export class GameServerService {
     if (!availableSignals(before).includes(signal)) {
       throw new ConflictException(refusal(before, SIGNAL_PARTICIPLE[signal]));
     }
-    await this.ask(() => this.panel.sendPowerSignal(signal));
+    const send = async () => {
+      await this.ask(() => this.panel.sendPowerSignal(signal));
 
-    const state = before.reading?.state ?? null;
-    await this.record(user, ip, before, signal, `Sent "${signal}" while the server was ${state}.`);
-    await this.panel.waitForStateChange(state, SETTLE_MS);
+      const state = before.reading?.state ?? null;
+      const detail = `Sent "${signal}" while the server was ${state}.`;
+      await this.record(user, ip, before, signal, detail);
+      await this.panel.waitForStateChange(state, SETTLE_MS);
+    };
+    // Whatever is being done to its files, stopping the server always works.
+    await (READS_CONFIGS.has(signal) ? this.configs.whileNobodyWrites(send) : send());
     return this.getStatus();
   }
 
   async reinstall(user: AuthenticatedUser, ip: string | null): Promise<GameServerStatusDto> {
     const before = await this.ask(() => this.panel.snapshot());
     if (!acceptsCommands(before)) throw new ConflictException(refusal(before, 'reinstalled'));
-    await this.ask(() => this.panel.reinstall());
+    const isSaved = await this.configs.saveBeforeReinstall();
+    await this.configs.whileNobodyWrites(() => this.ask(() => this.panel.reinstall()));
 
     const state = before.reading?.state ?? 'in an unknown state';
-    await this.record(
-      user,
-      ip,
-      before,
-      'reinstall',
-      `Started the installer while the server was ${state}.`,
-    );
+    const started = `Started the installer while the server was ${state}.`;
+    const detail = isSaved ? started : `${started} Its config files could not be saved first.`;
+    await this.record(user, ip, before, 'reinstall', detail);
     return this.getStatus();
   }
 
@@ -145,18 +132,6 @@ export class GameServerService {
   }
 }
 
-/**
- * ⚠️ Never pass the panel's own status through. Its 401 is about OUR key, but the
- * SPA reads any 401 as the user's session ending and signs them out. And
- * Cloudflare replaces an origin's 502 and 504 with a page of its own, so the
- * message would be lost on the way to the person it is for. 503 arrives intact.
- */
-function toHttpException(error: GamePanelError): HttpException {
-  return error.failure === 'busy'
-    ? new ConflictException(error.message)
-    : new ServiceUnavailableException(error.message);
-}
-
 function refusal(snapshot: PanelSnapshot, participle: string): string {
   const { details, reading } = snapshot;
   if (!acceptsCommands(snapshot)) {
@@ -164,16 +139,4 @@ function refusal(snapshot: PanelSnapshot, participle: string): string {
   }
   if (!reading) return "The server's state is not known yet. Try again in a moment.";
   return `The server is ${reading.state}, so it cannot be ${participle} right now.`;
-}
-
-/** For the log: the message plus the technical cause, which never holds the key. */
-function describe({ failure, message, cause }: GamePanelError): string {
-  const reason = cause instanceof Error ? reasonOf(cause) : cause;
-  return `Game panel ${failure}: ${message}${typeof reason === 'string' ? ` (${reason})` : ''}`;
-}
-
-/** All `fetch` ever says is "fetch failed". Why is in the code of the error beneath. */
-function reasonOf({ message, cause }: Error): string {
-  const code = (cause as NodeJS.ErrnoException | undefined)?.code;
-  return code ? `${message}: ${code}` : message;
 }

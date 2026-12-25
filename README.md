@@ -90,7 +90,7 @@ Everything above is gated by a **capability matrix** — 17 capabilities across 
 
 ### Modules
 
-Nineteen controllers, all under the global `api` prefix. The table below is one row per _module_: **Authz** owns no routes at all (it is the guard everything else leans on), **Gallery** contributes three (the feed, a nested `media` resolver and the link-unfurl share shell), **Members** two (the authenticated roster and a separate anonymous one), and **SEO** two (the crawler shells and `/sitemap.xml`).
+Twenty-one controllers, all under the global `api` prefix. The table below is one row per _module_: **Authz** owns no routes at all (it is the guard everything else leans on), **Gallery** contributes three (the feed, a nested `media` resolver and the link-unfurl share shell), **Members** two (the authenticated roster and a separate anonymous one), **Game server** two (the power buttons and the config files), and **SEO** three (the crawler shells, the author line of a Discord embed and `/sitemap.xml`).
 
 | Module                 | Directory                    | What it provides                                                                                                                                           |
 | ---------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ Nineteen controllers, all under the global `api` prefix. The table below is one 
 | **Regiments**          | `src/regiments/`             | The three public, unauthenticated reads: regiment profile + presentation slice, legal documents, landing-page statistics                                   |
 | **Settings**           | `src/settings/`              | Control panel: regiment profile, first-run setup, the editable authorization matrix, public presentation, legal documents, Owner-only dissolve             |
 | **Discord**            | `src/discord/`               | The Lord Adjutant bot's control plane: connection status, guild role list, settings, full resync, bulk re-link progress, the bot-operations ledger         |
-| **Game server**        | `src/game-server/`           | Live status, start / stop / restart / kill and reinstall for the Holdfast server, through the Pterodactyl panel hosting it. Owns no tables                 |
+| **Game server**        | `src/game-server/`           | Status, power buttons and reinstall for the Holdfast server, through its Pterodactyl panel. `configs/`: its config files, with drafts, history and put     |
 | **Storage**            | `src/storage/`               | Presigned upload issuance and the per-target policy the client reads for hints                                                                             |
 | **SEO**                | `src/seo/`                   | Owns no data: crawler-facing HTML for the roster and public profiles, plus `/sitemap.xml`, rendered from the same predicate the JSON uses                  |
 | **Audit**              | `src/audit/`                 | Append-only ledger with actor/target/severity and before-after snapshots, filterable and CSV-exportable                                                    |
@@ -191,7 +191,7 @@ Sign-in already works via the mock. To use a real Discord app:
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # ENCRYPTION_KEY (exactly 64 hex chars)
    ```
 
-`ENCRYPTION_KEY` is **not rotatable** — the column transformer carries no key id, so changing it permanently orphans every stored Discord token and event password. Generate it once, back it up, keep it.
+`ENCRYPTION_KEY` is **not rotatable** — the column transformer carries no key id, so changing it permanently orphans every stored Discord token, event password and version of the game server's config files. Generate it once, back it up, keep it.
 
 Joi validates the whole environment at boot with `abortEarly: false`, so a missing or malformed variable fails the process immediately with the full list — not at 3am on the first request that needed it.
 
@@ -382,10 +382,21 @@ The **`Recruit` rank is protected**: `PATCH` refuses a rename and `DELETE` refus
 | GET            | `/game-server` (1200/min)                                                                   | any of the three `*_game_server` capabilities. Polled by the page           |
 | POST           | `/game-server/power` — `start` \| `stop` \| `restart` \| `kill`                             | `control_game_server`. 409 when the server cannot take that signal          |
 | POST           | `/game-server/reinstall`                                                                    | `reinstall_game_server`. Can delete or modify the server's files            |
+| GET            | `/game-server/configs` · POST `/game-server/configs/check` (20/min)                         | `configure_game_server`, like all below. `check` looks at the server first  |
+| POST           | `/game-server/configs`                                                                      | Starts a new config as a draft, from a copy of another one                  |
+| GET/PATCH      | `/game-server/configs/:id` · GET `/game-server/configs/:id/history`                         | Texts with marks for passwords. PATCH: name, archive, what works            |
+| PUT/DELETE     | `/game-server/configs/:id/draft` (1 MB)                                                     | 409 `newer_draft` when somebody else saved in between                       |
+| POST           | `/game-server/configs/:id/put` (20/min), `/game-server/configs/:id/put/preview`             | Writes a stored version to the server and reads it back, up to 100 s        |
+| PUT            | `/game-server/configs/start`                                                                | Which config the server reads at its next start                             |
+| POST           | `/game-server/configs/:id/reveal`, `/game-server/configs/:id/download`                      | One password, or one file with its passwords. Both are audited              |
 
 `manage_regiment_details` is a **publishing** right, deliberately separate from `manage_settings` — it is the copy the whole internet sees, so it can be delegated to whoever writes it without also handing over the permission matrix and the bot configuration.
 
-The game server's three capabilities are separate for the same reason: running an event night needs the power buttons, not the installer or the configuration files. `configure_game_server` is reserved for the config editor and gates nothing yet.
+The game server's three capabilities are separate for the same reason: running an event night needs the power buttons, not the installer or the configuration files. `configure_game_server` is the biggest of the three: whoever holds it can read the server's passwords and write `rc` lines, which are commands the server runs by itself.
+
+Saving a config only saves a **draft** in the database, and works while the hosting panel is silent. A save names what its text was made from, `basedOn` for the draft and `from` for each file, so the API can say when putting it on the server would take back what somebody else changed there. Nothing reaches the server except through `put` and `start`, and both answer 403 `read_only` until `GAME_PANEL_CONFIG_WRITES=true` (see [`deploy/README.md`](./deploy/README.md)). The browser gets a mark such as `KEPT-VALUE-0123456789abcdef` in place of every password and webhook and sends it back when it saves; the real value is put in on the way to the server. That is the value of that day, so a password that was replaced doesn't come back with an old text. Such a text also comes as `today`, with the mark of the new one. What somebody typed into a draft is the exception: a put does bring it, and `typed` lists its marks. A refusal carries a `code` that says which one it is, and `details` for the page.
+
+The page asks for `GET /game-server` all the time, so its `config` part also says what is wrong with the config that the server starts with: files that are `incomplete` or `missing`, and those of a version that arrived only `inPart`. Its `revision` is another one after everything that the list of configs shows. The list has one as well, and a page reads it again only when the two differ. When two people press their buttons at the same moment, only one hears that it worked: a config can't go to the archive while the server is switched to it, and a draft can't be deleted while it is put on the server. The API decides that in memory, which is enough because it runs as one process.
 
 </details>
 
@@ -400,7 +411,7 @@ Nothing here is exotic, but several decisions are load-bearing and worth knowing
 <details>
 <summary><strong>Column encryption, soft deletes and short ids</strong></summary>
 
-- **AES-256-GCM** column transformer (`src/common/crypto/encryption.transformer.ts`): 12-byte random IV per value, stored as `base64(iv).base64(authTag).base64(ciphertext)`. Applied to exactly three columns — the Discord access and refresh tokens on `discord_identities`, and the event server password (never projected except by `revealPassword`). Joi requires `ENCRYPTION_KEY` to be exactly 64 hex characters or the app will not boot.
+- **AES-256-GCM** column transformer (`src/common/crypto/encryption.transformer.ts`): 12-byte random IV per value, stored as `base64(iv).base64(authTag).base64(ciphertext)`. Applied to exactly four columns — the Discord access and refresh tokens on `discord_identities`, the event server password (never projected except by `revealPassword`), and the texts of the game server's config files. Joi requires `ENCRYPTION_KEY` to be exactly 64 hex characters or the app will not boot.
 - **Soft deletes** (`@DeleteDateColumn`) on four entities: regiments, events, gallery items and members. Audit rows are retained and anonymised, never purged.
 - **12-character base62 primary keys** (~71 bits) minted on insert by a global TypeORM subscriber, with `@IsShortId()` / `ParseShortIdPipe` in place of the UUID equivalents, so nothing sequential or guessable appears in a URL. A small retained-opaque set stays UUID on purpose: the identity id (it is the JWT `sub` and never appears in a URL), sync-job ids, and the GDPR confirmation token.
 
@@ -475,9 +486,9 @@ The audit ledger records as a **side effect**: a failure there is logged and swa
 
 ## 🗄 Database
 
-The complete normalized (3NF) model — 31 tables, enums, junctions, soft deletes, the authorization matrix and the auth/identity model — is documented in **[`SCHEMA.md`](./SCHEMA.md)**.
+The complete normalized (3NF) model — 36 tables, enums, junctions, soft deletes, the authorization matrix and the auth/identity model — is documented in **[`SCHEMA.md`](./SCHEMA.md)**.
 
-`synchronize` is hardcoded `false` and must stay that way. Schema changes are made by editing an entity and generating a migration; **eight** migrations exist today, the first being a squash of the original eighteen — so a database that ran those must be **dropped and recreated, not migrated forward**. All date columns are `datetime(6)` rather than `timestamp`, avoiding both the 2038 cap (events are scheduled into the future) and implicit timezone conversion.
+`synchronize` is hardcoded `false` and must stay that way. Schema changes are made by editing an entity and generating a migration; **twelve** migrations exist today, the first being a squash of the original eighteen — so a database that ran those must be **dropped and recreated, not migrated forward**. All date columns are `datetime(6)` rather than `timestamp`, avoiding both the 2038 cap (events are scheduled into the future) and implicit timezone conversion.
 
 > [!IMPORTANT]
 > **`seed:prod` runs on every production deploy, so seeding is two-tier.** "Idempotent" is not enough: re-applying a hardcoded default to a row an admin has since edited is idempotent _and_ destructive.
@@ -496,12 +507,12 @@ The complete normalized (3NF) model — 31 tables, enums, junctions, soft delete
 ## 🧪 Testing
 
 ```bash
-npm test           # 52 unit specs — services, guards, DTO validation, schedulers, crypto
-npm run test:e2e   # 9 Supertest suites, full HTTP round-trips against a real MySQL
+npm test           # 72 unit specs — services, guards, DTO validation, schedulers, crypto
+npm run test:e2e   # 15 Supertest suites, full HTTP round-trips against a real MySQL
 npm run test:cov   # coverage
 ```
 
-The e2e suites — `auth`, `mvp`, `post-mvp`, `discord`, `account-deletion`, `guild-membership`, `last-seen`, `member-hierarchy`, `public-profile` — drive the real OAuth handshake (mocking only Discord's HTTP), proving that a new sign-in persists an encrypted identity record and a returning sign-in resolves the linked member.
+The e2e suites — `auth`, `mvp`, `post-mvp`, `discord`, `account-deletion`, `guild-membership`, `last-seen`, `member-hierarchy`, `member-bio-and-socials`, `public-profile`, `game-server`, `game-configs`, `game-config-store`, `game-config-live`, `game-config-status` — drive the real OAuth handshake (mocking only Discord's HTTP), proving that a new sign-in persists an encrypted identity record and a returning sign-in resolves the linked member.
 
 > [!WARNING]
 > **Run the e2e suite against an isolated database.** The suites share one database and mutate single-tenant rows (the permission matrix, bot settings), so `maxWorkers` is pinned to 1 and they will fight with your dev data. [`CONTRIBUTING.md`](./CONTRIBUTING.md) has the exact copy-pasteable command — including the one non-obvious detail, that `OWNER_DISCORD_ID=` must be **empty**, or the seeder treats the database as a real deploy and starts with setup incomplete.

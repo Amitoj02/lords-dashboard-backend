@@ -5,6 +5,7 @@ import {
   GameServerPowerSignal,
   GameServerState,
 } from '../../common/enums';
+import { GameServerConfigDto } from '../configs/dto/config-start.dto';
 import { PanelSnapshot } from '../panel/game-panel';
 
 /**
@@ -58,7 +59,15 @@ export class GameServerStatusDto {
   @ApiProperty({ nullable: true, type: Number }) networkRxBytes: number | null;
   @ApiProperty({ nullable: true, type: Number }) networkTxBytes: number | null;
 
-  static from(snapshot: PanelSnapshot): GameServerStatusDto {
+  @ApiProperty({
+    nullable: true,
+    type: GameServerConfigDto,
+    description:
+      'What the next start reads. Null until the first look at the config files is over.',
+  })
+  config: GameServerConfigDto | null;
+
+  static from(snapshot: PanelSnapshot, config: GameServerConfigDto | null): GameServerStatusDto {
     const { details, reading, live } = snapshot;
     return {
       availability: GameServerAvailability.Available,
@@ -79,6 +88,7 @@ export class GameServerStatusDto {
       diskLimitBytes: details.diskLimitBytes,
       networkRxBytes: reading?.networkRxBytes ?? null,
       networkTxBytes: reading?.networkTxBytes ?? null,
+      config,
     };
   }
 
@@ -86,6 +96,7 @@ export class GameServerStatusDto {
   static unseen(
     availability: GameServerAvailability.NotConfigured | GameServerAvailability.Unavailable,
     problem: string,
+    config: GameServerConfigDto | null,
   ): GameServerStatusDto {
     return {
       availability,
@@ -106,6 +117,7 @@ export class GameServerStatusDto {
       diskLimitBytes: null,
       networkRxBytes: null,
       networkTxBytes: null,
+      config,
     };
   }
 }
