@@ -1,9 +1,9 @@
 {
   "version": 1,
   "project": "lords-dashboard-backend",
-  "lastSyncedCommit": "70b504edd8e8574a42b547f9f3e889557674f2fe",
-  "lastSyncedAt": "2026-12-25T22:00:43Z",
-  "notesForNextSession": "T-0314 (with frontend T-0320): the API takes its token from the Authorization header only, signs the type of an upload, and checks that avatars and thumbnails are pictures. On the same branch and PR as the config editor.\n\nT-0313 (with frontend T-0319): the config editor, in review on feat/game-server-configs in both repos, PR #111 and frontend PR #94. Merge and deploy both together, by commit SHA and only once both Release runs are green. The order that matters is in deploy/README, Config files: deploy with GAME_PANEL_CONFIG_WRITES off, look, switch the GitHub upload off, look again, then switch writing on. docker-compose.prod.yml has to be copied to the box by hand, or the switch never arrives there. The editor itself is a package of its own (holdfast-config-builder, a separate repository) and ships inside the frontend's vendor/ folder. The same branch has the security fixes of package-lock.json, except for mysql2, which stays at 3.24.3 on purpose: from 3.26 on it refuses the first sign-in after MySQL has started, unless the connection has TLS or allowPublicKeyRetrieval, so the API would not come back after a restart of the database. CI notices it. What npm audit --omit=dev names in mysql2 needs the SQL mode NO_BACKSLASH_ESCAPES, which this server doesn't use. The rest comes from TypeORM's glob and needs TypeORM 1.\n\nT-0312: the Game Server page's false outages, fixed and merged on 2026-12-23 for a deploy the same day (API only, no migration). New connections from the production box to the panel go unanswered 4 to 6 times in 10. From elsewhere, and from the box to other sites, they do not, so the cause is at the game host or on the way there and only they can remove it. The dashboard works around it by keeping one connection open and retrying.\n\nT-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92. Both halves are live since 2026-12-23.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.\n\n⚠️ Running npm run build twice in a row deletes dist and writes nothing back: nest-cli's deleteOutDir empties it while the incremental cache in tsconfig.build.tsbuildinfo, which lives outside dist, says nothing changed. Delete that file first. CI starts clean, so it is not affected.",
+  "lastSyncedCommit": "a2b4478105151449ea7dad2e89d8dec5f01cb21d",
+  "lastSyncedAt": "2026-12-25T22:41:05Z",
+  "notesForNextSession": "T-0314 (with frontend T-0320): the API takes its token from the Authorization header only, signs the type of an upload, and checks that avatars and thumbnails are pictures. Live since deploy run 51858368771 on 2026-12-25.\n\nT-0313 (with frontend T-0319): the config editor, live since deploy run 51858368771 on 2026-12-25 (PR #111 and frontend PR #94). Since 23:28 UTC that day the GitHub upload is off and GAME_PANEL_CONFIG_WRITES is true on the box. docker-compose.prod.yml has to be copied to the box by hand, or the switch never arrives there. The editor itself is a package of its own (holdfast-config-builder, a separate repository) and ships inside the frontend's vendor/ folder. The same branch has the security fixes of package-lock.json, except for mysql2, which stays at 3.24.3 on purpose: from 3.26 on it refuses the first sign-in after MySQL has started, unless the connection has TLS or allowPublicKeyRetrieval, so the API would not come back after a restart of the database. CI notices it. What npm audit --omit=dev names in mysql2 needs the SQL mode NO_BACKSLASH_ESCAPES, which this server doesn't use. The rest comes from TypeORM's glob and needs TypeORM 1.\n\nT-0312: the Game Server page's false outages, fixed and merged on 2026-12-23 for a deploy the same day (API only, no migration). New connections from the production box to the panel go unanswered 4 to 6 times in 10. From elsewhere, and from the box to other sites, they do not, so the cause is at the game host or on the way there and only they can remove it. The dashboard works around it by keeping one connection open and retrying.\n\nT-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92. Both halves are live since 2026-12-23.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.\n\n⚠️ Running npm run build twice in a row deletes dist and writes nothing back: nest-cli's deleteOutDir empties it while the incremental cache in tsconfig.build.tsbuildinfo, which lives outside dist, says nothing changed. Delete that file first. CI starts clean, so it is not affected.",
   "nextIdCounter": 315,
   "connections": [],
   "tasks": [
@@ -17139,7 +17139,7 @@
       "id": "T-0313",
       "title": "Edit the game server's config files from the dashboard: drafts, history, put and switch",
       "summary": "Owner request 2026-12-23, replacing the GitHub repository that uploaded the configs over SFTP. src/game-server/configs/ behind configure_game_server: list the configs on the server, copy one, edit it as a draft, put it on the server, go back to any earlier version, mark one as working, and choose the config the server starts with. Every text ever seen on the server is kept, encrypted, in three new tables (SCHEMA.md 3.8); what is live is the newest version seen there, so every recorded moment is a backup. Drafts never ask the hosting panel. A put writes a journal entry first, stores what is there, writes, reads every byte back and only then says that it worked; a restart is refused meanwhile. Answers hold marks in the place of passwords and webhooks, one request reveals one value, and reveals and downloads are audited. Writing to the real server is off until GAME_PANEL_CONFIG_WRITES=true, because the GitHub upload has to end first.",
-      "status": "review",
+      "status": "deployed",
       "type": "feature",
       "size": "XL",
       "sizeWeight": 8,
@@ -17234,9 +17234,9 @@
         "Did not connect a config to an event: a draft belongs to a config.",
         "The security review was done by reading the code and with local tests. The real panel and production were never asked. A password that stands bare in a line for the game, without the name of its setting, shows once it is replaced, because it may be the name of a map."
       ],
-      "lastTouchedCommit": "70b504edd8e8574a42b547f9f3e889557674f2fe",
+      "lastTouchedCommit": "a2b4478105151449ea7dad2e89d8dec5f01cb21d",
       "createdAt": "2026-12-25T18:56:34Z",
-      "updatedAt": "2026-12-25T22:00:43Z",
+      "updatedAt": "2026-12-25T22:41:05Z",
       "history": [
         {
           "at": "2026-12-25T18:56:34Z",
@@ -17251,6 +17251,13 @@
           "to": "review",
           "by": "claude",
           "note": "reviewed for security and repaired on the same branch"
+        },
+        {
+          "at": "2026-12-25T22:41:05Z",
+          "from": "review",
+          "to": "deployed",
+          "by": "claude",
+          "note": "landed on main via a2b4478 (PR #111), live since deploy run 51858368771 on 2026-12-25"
         }
       ]
     },
@@ -17258,7 +17265,7 @@
       "id": "T-0314",
       "title": "Token from the header only, signed upload types, checked pictures",
       "summary": "On the same branch as T-0313. The API takes its token from the Authorization header only and sets no access_token cookie anymore: the dashboard never used it. The type of an upload is part of the signature now, as the comment there always said; the AWS SDK leaves it out unless signableHeaders names it. The proxies for avatars and Medal thumbnails read the type from the first bytes (src/common/media/raster-type.ts) and pass nothing on that is no picture. decrypt accepts only auth tags of full length.",
-      "status": "review",
+      "status": "deployed",
       "type": "bug",
       "size": "S",
       "sizeWeight": 2,
@@ -17308,9 +17315,9 @@
         }
       ],
       "skippedByClaude": [],
-      "lastTouchedCommit": "70b504edd8e8574a42b547f9f3e889557674f2fe",
+      "lastTouchedCommit": "a2b4478105151449ea7dad2e89d8dec5f01cb21d",
       "createdAt": "2026-12-25T22:00:43Z",
-      "updatedAt": "2026-12-25T22:00:43Z",
+      "updatedAt": "2026-12-25T22:41:05Z",
       "history": [
         {
           "at": "2026-12-25T22:00:43Z",
@@ -17318,6 +17325,13 @@
           "to": "review",
           "by": "claude",
           "note": "on feat/game-server-configs, PR #111; frontend T-0320 is its other half"
+        },
+        {
+          "at": "2026-12-25T22:41:05Z",
+          "from": "review",
+          "to": "deployed",
+          "by": "claude",
+          "note": "landed on main via a2b4478 (PR #111), live since deploy run 51858368771 on 2026-12-25"
         }
       ]
     }
@@ -17427,6 +17441,11 @@
       "at": "2026-12-25T22:00:43Z",
       "by": "claude",
       "note": "T-0313 reviewed for security and repaired; T-0314 created and implemented (with frontend T-0320)"
+    },
+    {
+      "at": "2026-12-25T22:41:05Z",
+      "by": "claude",
+      "note": "T-0313 and T-0314 landed on main (PR #111) and are live since deploy run 51858368771 on 2026-12-25"
     }
   ]
 }
