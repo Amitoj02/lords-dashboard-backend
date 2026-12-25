@@ -1,14 +1,15 @@
 import configuration from './configuration';
 import { envValidationSchema } from './env.validation';
 
+const REQUIRED = {
+  NODE_ENV: 'test',
+  JWT_SECRET: 'not-a-real-secret-1',
+  ENCRYPTION_KEY: '0'.repeat(64),
+};
+
 /** Writing to the live server's config files is a decision, never a default. */
 describe('GAME_PANEL_CONFIG_WRITES', () => {
   const ORIGINAL = process.env;
-  const REQUIRED = {
-    NODE_ENV: 'test',
-    JWT_SECRET: 'not-a-real-secret-1',
-    ENCRYPTION_KEY: '0'.repeat(64),
-  };
 
   beforeEach(() => {
     process.env = { ...ORIGINAL };
@@ -39,5 +40,19 @@ describe('GAME_PANEL_CONFIG_WRITES', () => {
       GAME_PANEL_CONFIG_WRITES: 'after the event',
     });
     expect(error?.message).toContain('GAME_PANEL_CONFIG_WRITES');
+  });
+});
+
+describe('GAME_PANEL_API_KEY', () => {
+  const check = (GAME_PANEL_API_KEY: string) =>
+    envValidationSchema.validate({ ...REQUIRED, GAME_PANEL_API_KEY });
+
+  it.each(['', 'ptlc_invented', 'ptlc_invented\n'])('may be %j', (key) => {
+    expect(check(key).error).toBeUndefined();
+  });
+
+  it.each(['ptlc_inv\nented', 'ptlc_inv ented'])('may not be %j, and is not quoted', (key) => {
+    const message = check(key).error?.message;
+    expect(message).toBe('"GAME_PANEL_API_KEY" must not contain spaces or line breaks');
   });
 });

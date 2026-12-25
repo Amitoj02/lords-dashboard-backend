@@ -152,7 +152,14 @@ export const envValidationSchema = Joi.object({
     .pattern(/^[0-9a-fA-F-]{8,36}$/)
     .allow('')
     .default(''),
-  GAME_PANEL_API_KEY: Joi.string().allow('').default(''),
+  // With a line break in it, every request would fail with an error that quotes the
+  // key, and that goes into the log. Joi quotes what it refuses too, unless told not to.
+  GAME_PANEL_API_KEY: Joi.string()
+    .trim()
+    .pattern(/^\S+$/)
+    .messages({ 'string.pattern.base': '{{#label}} must not contain spaces or line breaks' })
+    .allow('')
+    .default(''),
   // Left optional (no default) so the effective value is computed in
   // configuration.ts: ON when no key is set, except in production.
   GAME_PANEL_MOCK: Joi.boolean(),
