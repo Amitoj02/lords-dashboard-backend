@@ -375,10 +375,9 @@ export enum Capability {
    */
   ReinstallGameServer = 'reinstall_game_server',
   /**
-   * Change the game server's configuration files. RESERVED: no endpoint consumes
-   * it yet, because the config editor that will is being built separately. It
-   * exists now so the editor arrives behind a permission of its own rather than
-   * borrowing ControlGameServer, and so it can be assigned ahead of time.
+   * Edit the server's config files, including its passwords and the commands it
+   * runs. Whoever holds this can read the admin password and write `rc` lines the
+   * server executes by itself, so it is a bigger grant than its name suggests.
    */
   ConfigureGameServer = 'configure_game_server',
 }
@@ -426,4 +425,26 @@ export enum GameServerAvailability {
   NotConfigured = 'not_configured',
   /** Credentials are set, but the panel did not give a usable answer. */
   Unavailable = 'unavailable',
+}
+
+/** What a row in the config history records (`game_config_changes.kind`). */
+export enum GameConfigChangeKind {
+  /** A text that turned up on the server without the dashboard putting it there. */
+  Found = 'found',
+  /** Saved in the dashboard only. */
+  Draft = 'draft',
+  /** Sent to the server. */
+  Put = 'put',
+  /** The server was told to start with another config. */
+  Start = 'start',
+}
+
+/** How a change ended. No outcome yet means nobody knows how it ended. */
+export enum GameConfigChangeOutcome {
+  Done = 'done',
+  NotWritten = 'not_written',
+  /** Only the beginning of a file arrived. */
+  CutOff = 'cut_off',
+  /** Somebody else's text was found where the new one should have been. */
+  Replaced = 'replaced',
 }

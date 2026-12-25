@@ -1,0 +1,652 @@
+{
+  "about": "Which parts of a config are hidden. The editor and the dashboard's API have code of their own for it, and both run these examples, so that neither shows what the other one hides. In `shown`, • stands for one hidden part. `names` are the names of the game that stay readable in a rule, also when one of them is a password somewhere. Both have a list of their own, without the names that are shorter than six letters.",
+  "examples": [
+    {
+      "about": "every setting with a secret, switched on or off",
+      "text": [
+        "server_admin_password not-a-real-password-1",
+        "#server_password not-a-real-password-2",
+        "// discord_webhook_warning_id 990000000000000001",
+        "discord_webhook_warning_token not-a-real-token-1",
+        "  discord_webhook_banmute_id 990000000000000002",
+        "\t## discord_webhook_banmute_token not-a-real-token-2"
+      ],
+      "shown": [
+        "server_admin_password •",
+        "#server_password •",
+        "// discord_webhook_warning_id •",
+        "discord_webhook_warning_token •",
+        "  discord_webhook_banmute_id •",
+        "\t## discord_webhook_banmute_token •"
+      ]
+    },
+    {
+      "about": "any letter case, tabs, and a note that may belong to the value",
+      "text": [
+        "Server_Password\tnot-a-real-password-1",
+        "SERVER_ADMIN_PASSWORD not-a-real-password-2 # the new one"
+      ],
+      "shown": [
+        "Server_Password\t•",
+        "SERVER_ADMIN_PASSWORD •"
+      ]
+    },
+    {
+      "about": "a placeholder is no secret, but text that only looks like one can be",
+      "text": [
+        "#server_admin_password <ADMIN_PASSWORD>",
+        "#discord_webhook_warning_token __WEBHOOK_TOKEN__",
+        "server_password (hidden)",
+        "server_password <pass1>"
+      ],
+      "shown": [
+        "#server_admin_password <ADMIN_PASSWORD>",
+        "#discord_webhook_warning_token __WEBHOOK_TOKEN__",
+        "server_password (hidden)",
+        "server_password •"
+      ]
+    },
+    {
+      "about": "console commands",
+      "text": [
+        "rc login not-a-real-password-1",
+        "rc set server_password not-a-real-password-2",
+        "rc broadcast Hi all; login not-a-real-password-3",
+        "rc set characterRunSpeed 1.5"
+      ],
+      "shown": [
+        "rc login •",
+        "rc set server_password •",
+        "rc broadcast Hi all; login •",
+        "rc set characterRunSpeed 1.5"
+      ]
+    },
+    {
+      "about": "behind the name of a secret setting in other words",
+      "text": [
+        "# server_password: not-a-real-password-1",
+        "# the old server_admin_password = not-a-real-password-2",
+        "# <SERVER_PASSWORD> stands for the join password"
+      ],
+      "shown": [
+        "# server_password: •",
+        "# the old server_admin_password = •",
+        "# <SERVER_PASSWORD> stands for the join password"
+      ]
+    },
+    {
+      "about": "a value that other lines repeat",
+      "text": [
+        "server_password not-a-real-password-1",
+        "server_welcome_message Join with not-a-real-password-1 today",
+        "# not-a-real-password-1",
+        "server_name not-a-real-password-10",
+        "rc broadcast not-a-real-password-1"
+      ],
+      "shown": [
+        "server_password •",
+        "server_welcome_message Join with • today",
+        "# •",
+        "server_name •0",
+        "rc broadcast •"
+      ]
+    },
+    {
+      "about": "a value that is too short to be looked for in other lines",
+      "text": [
+        "server_password abc12",
+        "server_welcome_message abc12 is the word"
+      ],
+      "shown": [
+        "server_password •",
+        "server_welcome_message abc12 is the word"
+      ]
+    },
+    {
+      "about": "two values that overlap",
+      "text": [
+        "server_admin_password not-a-real-pass",
+        "server_password real-password-1",
+        "# not-a-real-password-1"
+      ],
+      "shown": [
+        "server_admin_password •",
+        "server_password •",
+        "# •"
+      ]
+    },
+    {
+      "about": "the path of a shared file, but not a note behind it",
+      "text": [
+        "server_password training",
+        "import training/rules.txt",
+        "import rules.txt # training",
+        "import server_password.txt",
+        "import server_password abc.txt"
+      ],
+      "shown": [
+        "server_password •",
+        "import training/rules.txt",
+        "import rules.txt # •",
+        "import server_password.txt",
+        "import server_password •"
+      ]
+    },
+    {
+      "about": "the name of a setting, unless it is the password itself",
+      "text": [
+        "server_password round_time",
+        "round_time_minutes 20",
+        "round_time"
+      ],
+      "shown": [
+        "server_password •",
+        "round_time_minutes 20",
+        "•"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in map_name",
+      "text": [
+        "server_password Highlands",
+        "map_name Highlands",
+        "# Highlands"
+      ],
+      "shown": [
+        "server_password •",
+        "map_name Highlands",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in game_mode",
+      "text": [
+        "server_password ArmySiege",
+        "game_mode ArmySiege",
+        "# ArmySiege"
+      ],
+      "shown": [
+        "server_password •",
+        "game_mode ArmySiege",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in map_voting_gameplay_modes",
+      "text": [
+        "server_password ArmySiege",
+        "map_voting_gameplay_modes ArmyBattlefield ArmySiege",
+        "# ArmySiege"
+      ],
+      "shown": [
+        "server_password •",
+        "map_voting_gameplay_modes ArmyBattlefield ArmySiege",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in server_region",
+      "text": [
+        "server_password europe",
+        "server_region europe",
+        "# europe"
+      ],
+      "shown": [
+        "server_password •",
+        "server_region europe",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in faction_attacking",
+      "text": [
+        "server_password Prussian",
+        "faction_attacking Prussian",
+        "# Prussian"
+      ],
+      "shown": [
+        "server_password •",
+        "faction_attacking Prussian",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in faction_defending",
+      "text": [
+        "server_password Prussian",
+        "faction_defending Prussian",
+        "# Prussian"
+      ],
+      "shown": [
+        "server_password •",
+        "faction_defending Prussian",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in exclusive_modded_uniforms",
+      "text": [
+        "server_password Prussian",
+        "exclusive_modded_uniforms Prussian",
+        "# Prussian"
+      ],
+      "shown": [
+        "server_password •",
+        "exclusive_modded_uniforms Prussian",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in spawn_override",
+      "text": [
+        "server_password Grenadier",
+        "spawn_override A Grenadier 5",
+        "# Grenadier"
+      ],
+      "shown": [
+        "server_password •",
+        "spawn_override A Grenadier 5",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in objects_override",
+      "text": [
+        "server_password Prussian",
+        "objects_override WeaponRack 1 2 3 0 90 0 Prussian",
+        "# Prussian"
+      ],
+      "shown": [
+        "server_password •",
+        "objects_override WeaponRack 1 2 3 0 90 0 Prussian",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in fol_class",
+      "text": [
+        "server_password Grenadier",
+        "fol_class Grenadier true",
+        "# Grenadier"
+      ],
+      "shown": [
+        "server_password •",
+        "fol_class Grenadier true",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in firearm_ammo_override",
+      "text": [
+        "server_password Grenadier",
+        "firearm_ammo_override Grenadier 5",
+        "# Grenadier"
+      ],
+      "shown": [
+        "server_password •",
+        "firearm_ammo_override Grenadier 5",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in weapon_class_ammo_override",
+      "text": [
+        "server_password Grenadier",
+        "weapon_class_ammo_override Grenadier 5",
+        "# Grenadier"
+      ],
+      "shown": [
+        "server_password •",
+        "weapon_class_ammo_override Grenadier 5",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in starting_weapons_override",
+      "text": [
+        "server_password Grenadier",
+        "starting_weapons_override Grenadier 1",
+        "# Grenadier"
+      ],
+      "shown": [
+        "server_password •",
+        "starting_weapons_override Grenadier 1",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in starting_weapons_bayonet_enabled",
+      "text": [
+        "server_password Grenadier",
+        "starting_weapons_bayonet_enabled Grenadier true",
+        "# Grenadier"
+      ],
+      "shown": [
+        "server_password •",
+        "starting_weapons_bayonet_enabled Grenadier true",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in starting_weapons_selection_override",
+      "text": [
+        "server_password Grenadier",
+        "starting_weapons_selection_override Grenadier 1",
+        "# Grenadier"
+      ],
+      "shown": [
+        "server_password •",
+        "starting_weapons_selection_override Grenadier 1",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in ships_spawn",
+      "text": [
+        "server_password British",
+        "ships_spawn Gunboat 2 British 0",
+        "# British"
+      ],
+      "shown": [
+        "server_password •",
+        "ships_spawn Gunboat 2 British 0",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in ships_spawn_detail_override",
+      "text": [
+        "server_password British",
+        "ships_spawn_detail_override Gunboat 2 British",
+        "# British"
+      ],
+      "shown": [
+        "server_password •",
+        "ships_spawn_detail_override Gunboat 2 British",
+        "# •"
+      ]
+    },
+    {
+      "about": "a name of the game that is the password as well, in ships_health_detail_override",
+      "text": [
+        "server_password Gunboat",
+        "ships_health_detail_override Gunboat 100",
+        "# Gunboat"
+      ],
+      "shown": [
+        "server_password •",
+        "ships_health_detail_override Gunboat 100",
+        "# •"
+      ]
+    },
+    {
+      "about": "the same name in a setting that takes other words",
+      "text": [
+        "server_password Highlands",
+        "server_welcome_message Highlands tonight"
+      ],
+      "shown": [
+        "server_password •",
+        "server_welcome_message • tonight"
+      ]
+    },
+    {
+      "about": "the address of a webhook, wherever it stands",
+      "text": [
+        "# https://discord.com/api/webhooks/990000000000000001/not-a-real-token-1",
+        "server_welcome_message https://discordapp.com/api/webhooks/990000000000000002/not-a-real-token-2?wait=true",
+        "discord_webhook_url https://ptb.discord.com/api/v10/webhooks/990000000000000003/not-a-real-token-3/slack",
+        "rc broadcast HTTPS://DISCORD.COM/API/WEBHOOKS/990000000000000004/not-a-real-token-4"
+      ],
+      "shown": [
+        "# https://discord.com/api/webhooks/•/•",
+        "server_welcome_message https://discordapp.com/api/webhooks/•/•?wait=true",
+        "discord_webhook_url https://ptb.discord.com/api/v10/webhooks/•/•/slack",
+        "rc broadcast HTTPS://DISCORD.COM/API/WEBHOOKS/•/•"
+      ]
+    },
+    {
+      "about": "two addresses in one line, and one without its token",
+      "text": [
+        "# discord.com/api/webhooks/990000000000000001/not-a-real-token-1 or discord.com/api/webhooks/990000000000000002/not-a-real-token-2",
+        "# https://discord.com/api/webhooks/990000000000000003"
+      ],
+      "shown": [
+        "# discord.com/api/webhooks/•/• or discord.com/api/webhooks/•/•",
+        "# https://discord.com/api/webhooks/•"
+      ]
+    },
+    {
+      "about": "an address right behind one without its token",
+      "text": [
+        "# discord.com/api/webhooks/990000000000000001,discord.com/api/webhooks/990000000000000002/not-a-real-token-2"
+      ],
+      "shown": [
+        "# discord.com/api/webhooks/•,discord.com/•/webhooks/•/•"
+      ]
+    },
+    {
+      "about": "a token whose ID is gone or still a placeholder",
+      "text": [
+        "# https://discord.com/api/webhooks//not-a-real-token-1",
+        "# https://discord.com/api/webhooks/<WEBHOOK_ID>/not-a-real-token-2"
+      ],
+      "shown": [
+        "# https://discord.com/api/webhooks//•",
+        "# https://discord.com/api/webhooks/<WEBHOOK_ID>/•"
+      ]
+    },
+    {
+      "about": "the parts of an address in other lines",
+      "text": [
+        "# https://discord.com/api/webhooks/990000000000000001/not-a-real-token-1",
+        "# the token was not-a-real-token-1",
+        "discord_webhook_warning_id 990000000000000001",
+        "server_name 990000000000000001"
+      ],
+      "shown": [
+        "# https://discord.com/api/webhooks/•/•",
+        "# the token was •",
+        "discord_webhook_warning_id •",
+        "server_name •"
+      ]
+    },
+    {
+      "about": "addresses that hold no secret",
+      "text": [
+        "# https://discord.com/api/webhooks/<WEBHOOK_ID>/<WEBHOOK_TOKEN>",
+        "# https://discord.com/api/webhooks/",
+        "# https://discord.com/channels/990000000000000001/990000000000000002",
+        "server_welcome_message Join us at discord.gg/not-a-real-invite"
+      ],
+      "shown": [
+        "# https://discord.com/api/webhooks/<WEBHOOK_ID>/<WEBHOOK_TOKEN>",
+        "# https://discord.com/api/webhooks/",
+        "# https://discord.com/channels/990000000000000001/990000000000000002",
+        "server_welcome_message Join us at discord.gg/not-a-real-invite"
+      ]
+    }
+  ],
+  "names": [
+    "alkimarpyramids",
+    "allied",
+    "aluddinruins",
+    "ancientplains",
+    "antiquity",
+    "aramerican",
+    "arbritish",
+    "archipelago",
+    "arendanriver",
+    "arinvasion",
+    "armyassault",
+    "armybattlefield",
+    "armyconquest",
+    "armydeathmatch",
+    "armyinfantryofficer",
+    "armylineinfantry",
+    "armylineinfantry2",
+    "armysiege",
+    "aroffensive",
+    "aspern",
+    "aunbyvalley",
+    "australia",
+    "austrian",
+    "autumnwatch",
+    "avignon",
+    "bagpiper",
+    "balamorbay",
+    "berktongreen",
+    "blackforest",
+    "bonniecrags",
+    "brazil",
+    "brigsloop13gun",
+    "british",
+    "bucklandbanks",
+    "campsalamanca",
+    "cannoneer",
+    "canyon",
+    "caribbean",
+    "carpenter",
+    "castlearena",
+    "causeways",
+    "central",
+    "champsdambre",
+    "charleville",
+    "coastalsiege",
+    "coastguard",
+    "convoy",
+    "coppervalley",
+    "costarelitto",
+    "countryside",
+    "crosshills",
+    "crossroads",
+    "cuirassierdragoon",
+    "custommap",
+    "custommapnaval",
+    "customs",
+    "dedborgexpanse",
+    "desertplains",
+    "desertplainssmall",
+    "desertruins",
+    "domontgardens",
+    "dragoon",
+    "drillgrounds",
+    "drummer",
+    "dutchcanals",
+    "edencreek",
+    "ernestridge",
+    "estate",
+    "europe",
+    "fadastrath",
+    "fausbergforest",
+    "flagbearer",
+    "fortalfarid",
+    "fortarena",
+    "fortchristiana",
+    "fortdarial",
+    "fortimraan",
+    "fortnational",
+    "fortpierre",
+    "fortsalettes",
+    "fortschwarz",
+    "fortwilly",
+    "fortwinston",
+    "foxhole",
+    "french",
+    "freurlund",
+    "frigate50gun",
+    "frontlinesoffensive",
+    "garrisonarena",
+    "glacier",
+    "grassyplains",
+    "grassyplainsii",
+    "grassyplainsiii",
+    "grassyplainsiv",
+    "grassyplainsv",
+    "grenadier",
+    "gunboat",
+    "haroutiislands",
+    "heartmound",
+    "heroeslanding",
+    "highlands",
+    "hillsoftyrol",
+    "hudreemarsh",
+    "hussar",
+    "invasion",
+    "islandplains",
+    "isleofwake",
+    "italian",
+    "junction",
+    "kinggeorge",
+    "kinglylakes",
+    "kingsmanbay",
+    "lamarshfen",
+    "lightinfantry",
+    "linburg",
+    "lindisfarne",
+    "lisartvalley",
+    "lochglen",
+    "mansion",
+    "marquette",
+    "martellotower",
+    "meleearena",
+    "modmap",
+    "montepilleronepass",
+    "musician",
+    "navalassault",
+    "navalbattlefield",
+    "navalcaptain",
+    "navalmarine",
+    "navalsailor",
+    "navalsailor2",
+    "norstengorge",
+    "offensive",
+    "overthetop",
+    "palisadearena",
+    "pinefieldmarsh",
+    "polarwoods",
+    "portnile",
+    "prussian",
+    "randomwaters",
+    "ravenstone",
+    "redtides",
+    "requiem",
+    "rifleman",
+    "rocketboat",
+    "rocketeer",
+    "russia",
+    "russian",
+    "ryhallvale",
+    "sacredarena",
+    "sacredvalley",
+    "sacrifice",
+    "sapper",
+    "schooner2gun",
+    "schooner8gun",
+    "sergeant",
+    "sharpton",
+    "shellshock",
+    "snowyplains",
+    "snowyplainsii",
+    "snowyplainsiii",
+    "snowyplainsiv",
+    "snowyplainssmall",
+    "snowyplainsv",
+    "southkorea",
+    "southseacastle",
+    "spanishfarm",
+    "stalemate",
+    "stpeters",
+    "surgeon",
+    "teacsaisle",
+    "traininggrounds",
+    "tropics",
+    "usaeast",
+    "usawest",
+    "vanoiseheights",
+    "vestiges",
+    "wasteland",
+    "watchtowerarena",
+    "westmillbrook"
+  ]
+}
