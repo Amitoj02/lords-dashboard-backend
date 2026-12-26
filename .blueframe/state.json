@@ -1,9 +1,9 @@
 {
   "version": 1,
   "project": "lords-dashboard-backend",
-  "lastSyncedCommit": "ce08c6cba0f3e4b39af761920888ced71d8faac5",
-  "lastSyncedAt": "2026-12-26T00:36:05Z",
-  "notesForNextSession": "T-0315 (with frontend T-0321): how many players are on the game server, for everybody on the home page and for staff on the Game Server page. On feat/players-online, not live yet. Production needs docker-compose.prod.yml copied to the box and GAME_SERVER_METRICS_URL in its .env, or the home page shows nothing (deploy/README, Players online).\n\nT-0314 (with frontend T-0320): the API takes its token from the Authorization header only, signs the type of an upload, and checks that avatars and thumbnails are pictures. Live since deploy run 51858368771 on 2026-12-25.\n\nT-0313 (with frontend T-0319): the config editor, live since deploy run 51858368771 on 2026-12-25 (PR #111 and frontend PR #94). Since 23:28 UTC that day the GitHub upload is off and GAME_PANEL_CONFIG_WRITES is true on the box. docker-compose.prod.yml has to be copied to the box by hand, or the switch never arrives there. The editor itself is a package of its own (holdfast-config-builder, a separate repository) and ships inside the frontend's vendor/ folder. The same branch has the security fixes of package-lock.json, except for mysql2, which stays at 3.24.3 on purpose: from 3.26 on it refuses the first sign-in after MySQL has started, unless the connection has TLS or allowPublicKeyRetrieval, so the API would not come back after a restart of the database. CI notices it. What npm audit --omit=dev names in mysql2 needs the SQL mode NO_BACKSLASH_ESCAPES, which this server doesn't use. The rest comes from TypeORM's glob and needs TypeORM 1.\n\nT-0312: the Game Server page's false outages, fixed and merged on 2026-12-23 for a deploy the same day (API only, no migration). New connections from the production box to the panel go unanswered 4 to 6 times in 10. From elsewhere, and from the box to other sites, they do not, so the cause is at the game host or on the way there and only they can remove it. The dashboard works around it by keeping one connection open and retrying.\n\nT-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92. Both halves are live since 2026-12-23.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.\n\n⚠️ Running npm run build twice in a row deletes dist and writes nothing back: nest-cli's deleteOutDir empties it while the incremental cache in tsconfig.build.tsbuildinfo, which lives outside dist, says nothing changed. Delete that file first. CI starts clean, so it is not affected.",
+  "lastSyncedCommit": "2da370ae8798ac3d3902e1fd2b397f5c823d05c1",
+  "lastSyncedAt": "2026-12-26T03:02:37Z",
+  "notesForNextSession": "T-0315 (with frontend T-0321): how many players are on the game server, for everybody on the home page and for staff on the Game Server page. Live since deploy run 51887400421 on 2026-12-26 (PR #112 and frontend PR #95). The box has GAME_SERVER_METRICS_URL and this version of docker-compose.prod.yml, and all six start configs have the line metrics_port_tcp. Without that line there is no number, so it also goes away when somebody puts an older version of a config back (deploy/README, Players online).\n\nT-0314 (with frontend T-0320): the API takes its token from the Authorization header only, signs the type of an upload, and checks that avatars and thumbnails are pictures. Live since deploy run 51858368771 on 2026-12-25.\n\nT-0313 (with frontend T-0319): the config editor, live since deploy run 51858368771 on 2026-12-25 (PR #111 and frontend PR #94). Since 23:28 UTC that day the GitHub upload is off and GAME_PANEL_CONFIG_WRITES is true on the box. docker-compose.prod.yml has to be copied to the box by hand, or the switch never arrives there. The editor itself is a package of its own (holdfast-config-builder, a separate repository) and ships inside the frontend's vendor/ folder. The same branch has the security fixes of package-lock.json, except for mysql2, which stays at 3.24.3 on purpose: from 3.26 on it refuses the first sign-in after MySQL has started, unless the connection has TLS or allowPublicKeyRetrieval, so the API would not come back after a restart of the database. CI notices it. What npm audit --omit=dev names in mysql2 needs the SQL mode NO_BACKSLASH_ESCAPES, which this server doesn't use. The rest comes from TypeORM's glob and needs TypeORM 1.\n\nT-0312: the Game Server page's false outages, fixed and merged on 2026-12-23 for a deploy the same day (API only, no migration). New connections from the production box to the panel go unanswered 4 to 6 times in 10. From elsewhere, and from the box to other sites, they do not, so the cause is at the game host or on the way there and only they can remove it. The dashboard works around it by keeping one connection open and retrying.\n\nT-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92. Both halves are live since 2026-12-23.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.\n\n⚠️ Running npm run build twice in a row deletes dist and writes nothing back: nest-cli's deleteOutDir empties it while the incremental cache in tsconfig.build.tsbuildinfo, which lives outside dist, says nothing changed. Delete that file first. CI starts clean, so it is not affected.",
   "nextIdCounter": 316,
   "connections": [],
   "tasks": [
@@ -17339,7 +17339,7 @@
       "id": "T-0315",
       "title": "How many players are on the game server",
       "summary": "The game publishes its own figures, in the text format of Prometheus, when the config it started with has a line metrics_port_tcp <port>. The API reads two of them from GAME_SERVER_METRICS_URL and passes on only how many players are on and how many fit: at GET /api/public/game-server without a sign-in, and as `players` in the status that staff see. It asks the game every 10 seconds at most, however many people look, and a number counts as current for 60 seconds. Null means that nobody knows. The status never waits for the game, so a silent one can't hold up the power buttons. A simulated panel always has simulated players, so a test can't reach the real server.",
-      "status": "review",
+      "status": "deployed",
       "type": "feature",
       "size": "S",
       "sizeWeight": 2,
@@ -17385,17 +17385,17 @@
           "status": "passed"
         },
         {
-          "desc": "POST-DEPLOY: GET /api/public/game-server on the live site answers a number and not null. Whether the production box reaches that port hasn't been tried",
-          "status": "pending"
+          "desc": "POST-DEPLOY: GET /api/public/game-server on the live site answers a number and not null. The production box reached the port 20 times out of 20",
+          "status": "passed"
         },
         {
-          "desc": "POST-DEPLOY: the number agrees with the login log while people are on",
-          "status": "pending"
+          "desc": "the number agrees with the login log while somebody is on: two had joined since the start, one had left, and it said 1",
+          "status": "passed"
         }
       ],
       "regressionRisk": [
         {
-          "desc": "The number is missing while the server runs a config without the metrics_port_tcp line. Every config it is started with needs one.",
+          "desc": "The number is missing while the server runs a config without the metrics_port_tcp line. All six start configs have it since 2026-12-26, but going back to a version from before that takes it out again, and a new config needs it too.",
           "status": "open",
           "notedAt": "2026-12-26T00:36:05Z"
         },
@@ -17409,9 +17409,9 @@
         "Did not teach the config editor the line metrics_port_tcp: it keeps the line and says that it doesn't know it. That needs a new version of its package.",
         "Did not show the map or the mode, which the game publishes as well: only the number was asked for."
       ],
-      "lastTouchedCommit": "ce08c6cba0f3e4b39af761920888ced71d8faac5",
+      "lastTouchedCommit": "2da370ae8798ac3d3902e1fd2b397f5c823d05c1",
       "createdAt": "2026-12-26T00:36:05Z",
-      "updatedAt": "2026-12-26T00:36:05Z",
+      "updatedAt": "2026-12-26T03:02:37Z",
       "history": [
         {
           "at": "2026-12-26T00:36:05Z",
@@ -17419,6 +17419,13 @@
           "to": "review",
           "by": "claude",
           "note": "implemented on feat/players-online; frontend T-0321 is its other half"
+        },
+        {
+          "at": "2026-12-26T03:02:37Z",
+          "from": "review",
+          "to": "deployed",
+          "by": "claude",
+          "note": "landed on main via 2da370a (PR #112), live since deploy run 51887400421 on 2026-12-26"
         }
       ]
     }
@@ -17538,6 +17545,11 @@
       "at": "2026-12-26T00:36:05Z",
       "by": "claude",
       "note": "T-0315 created and implemented (with frontend T-0321)"
+    },
+    {
+      "at": "2026-12-26T03:02:37Z",
+      "by": "claude",
+      "note": "T-0315 landed on main (PR #112) and is live since deploy run 51887400421 on 2026-12-26"
     }
   ]
 }
