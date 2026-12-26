@@ -466,6 +466,7 @@ ssh ovh-lords 'cd ~/lords && docker compose -f docker-compose.yml -f docker-comp
 | Game Server page says the credentials were rejected | The key was deleted on the panel, or its Allowed IPs no longer include this box |
 | Game Server page says the dashboard may not read or change the files | The panel account behind the key lacks a right that [Config files](#config-files) needs |
 | Configs can be opened but not put on the server | `GAME_PANEL_CONFIG_WRITES` is not `true` in `.env`, or the `docker-compose.prod.yml` on the box is too old to pass it in |
+| The home page doesn't say how many players are online | Normal while the server is off. Otherwise see [Players online](#players-online): the API's log says why it doesn't know |
 | Deploy dies at `pulling images`: `pull access denied for minio/minio` | The box's `docker-compose.prod.yml` predates T-0308 — sync it from `main`. MinIO's images are gone from Docker Hub, and only the `profiles: [dev]` version keeps `pull` away from them |
 
 ### Memory
@@ -673,6 +674,28 @@ now, and the configs open again. Older versions and drafts stay unreadable. A co
 open draft opens only after *Delete draft* in the list of configs.
 
 ---
+
+### Players online
+
+The home page tells every visitor how many players are on the game server, and the Game
+Server page shows staff the same number. The panel doesn't know it. The game publishes it
+itself, over plain HTTP, once a line in its config says where:
+
+1. **Give the server another port.** On the panel: Network → Create Allocation. The port
+   that players connect to can't be used for this as well.
+2. **Switch it on.** Add the line `metrics_port_tcp <the new port>` to the config that the
+   server starts with, and restart the server. A config without the line publishes nothing,
+   so every config you start the server with needs it.
+3. **Tell the API.** Copy `docker-compose.prod.yml` to the box if it doesn't pass the setting
+   in yet, put `GAME_SERVER_METRICS_URL=http://<the server's address>:<the new port>/metrics`
+   into `~/lords/.env`, and `up -d api`.
+4. **Check it.** `curl -s https://lordsofholdfast.com/api/public/game-server` answers
+   `{"players":{"online":0,"max":150}}`. With `{"players":null}` the API doesn't know the
+   number, and its log says why: look for `The number of players is not known`.
+
+Whoever finds that port can read what the game publishes there: the name of the server, its
+map, how many players are on it and how well it runs. No figure names a player, and there
+are no passwords. The website passes on the two numbers and never the address.
 
 ## Rotating secrets
 

@@ -201,6 +201,9 @@ services:
       # Off until the owner switches it on: with it off, the server's config files can
       # be read from the dashboard but not changed. See deploy/README.md first.
       GAME_PANEL_CONFIG_WRITES: ${GAME_PANEL_CONFIG_WRITES:-false}
+      # Where the game publishes how many players are on it (T-0315). Optional: when it is
+      # empty, the home page shows no number.
+      GAME_SERVER_METRICS_URL: ${GAME_SERVER_METRICS_URL:-}
 
   web:
     image: ghcr.io/amitoj02/lords-web:${WEB_IMAGE_TAG:-latest}

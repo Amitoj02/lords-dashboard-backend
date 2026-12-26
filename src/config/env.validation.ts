@@ -166,4 +166,10 @@ export const envValidationSchema = Joi.object({
   // Off by default: until it is on, the real server's config files can be read
   // from the dashboard but not changed. The simulated server ignores it.
   GAME_PANEL_CONFIG_WRITES: Joi.boolean().default(false),
+  // Where the game publishes its numbers, for the count of players on the site. Without
+  // it the site shows no count. It needs no panel, and the panel does not need it.
+  GAME_SERVER_METRICS_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .allow('')
+    .default(''),
 });

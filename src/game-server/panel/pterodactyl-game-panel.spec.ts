@@ -11,6 +11,7 @@ const SETTINGS = {
   apiKey: API_KEY,
   mock: false,
   configWrites: true,
+  metricsUrl: '',
 };
 const BASE = 'https://panel.example.com/api/client/servers/abcd1234';
 const GIB = 1024 ** 3;

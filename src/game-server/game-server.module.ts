@@ -15,6 +15,11 @@ import { GameServerService } from './game-server.service';
 import { GamePanel } from './panel/game-panel';
 import { MockGamePanel } from './panel/mock-game-panel';
 import { PterodactylGamePanel } from './panel/pterodactyl-game-panel';
+import { HoldfastPlayerFeed } from './players/holdfast-player-feed';
+import { MockPlayerFeed } from './players/mock-player-feed';
+import { PlayerFeed } from './players/player-feed';
+import { PlayersService } from './players/players.service';
+import { PublicGameServerController } from './public-game-server.controller';
 
 /**
  * Operating the regiment's Holdfast server from the dashboard (T-0311). The
@@ -24,9 +29,10 @@ import { PterodactylGamePanel } from './panel/pterodactyl-game-panel';
  */
 @Module({
   imports: [TypeOrmModule.forFeature([GameConfigFile, GameConfigChange, GameConfigVersion])],
-  controllers: [GameServerController, GameConfigsController],
+  controllers: [GameServerController, GameConfigsController, PublicGameServerController],
   providers: [
     GameServerService,
+    PlayersService,
     GameConfigsService,
     ConfigLiveService,
     ConfigLibraryService,
@@ -40,6 +46,16 @@ import { PterodactylGamePanel } from './panel/pterodactyl-game-panel';
         return settings.mock ? new MockGamePanel() : new PterodactylGamePanel(settings);
       },
       inject: [ConfigService],
+    },
+    {
+      // Asks the panel and not the settings whether this is a simulation, so that a test
+      // which brings its own panel can't end up at the real server's feed.
+      provide: PlayerFeed,
+      useFactory: (config: ConfigService<AppConfig, true>, panel: GamePanel) =>
+        panel instanceof MockGamePanel
+          ? new MockPlayerFeed(panel)
+          : new HoldfastPlayerFeed(config.get('gameServer', { infer: true }).metricsUrl),
+      inject: [ConfigService, GamePanel],
     },
   ],
 })

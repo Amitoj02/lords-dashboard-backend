@@ -43,6 +43,21 @@ describe('GAME_PANEL_CONFIG_WRITES', () => {
   });
 });
 
+describe('GAME_SERVER_METRICS_URL', () => {
+  const check = (GAME_SERVER_METRICS_URL?: string) =>
+    envValidationSchema.validate({ ...REQUIRED, GAME_SERVER_METRICS_URL });
+
+  it('may be left out, and then there is no count of players', () => {
+    expect(check().error).toBeUndefined();
+    expect(check('').error).toBeUndefined();
+    expect(check('http://203.0.113.7:25002/metrics').error).toBeUndefined();
+  });
+
+  it.each(['203.0.113.7:25002', 'file:///etc/passwd'])('refuses to start on %j', (address) => {
+    expect(check(address).error?.message).toContain('GAME_SERVER_METRICS_URL');
+  });
+});
+
 describe('GAME_PANEL_API_KEY', () => {
   const check = (GAME_PANEL_API_KEY: string) =>
     envValidationSchema.validate({ ...REQUIRED, GAME_PANEL_API_KEY });

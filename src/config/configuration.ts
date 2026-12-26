@@ -158,6 +158,12 @@ export interface GameServerConfig {
    * still uploads the same files would undo what staff put there.
    */
   configWrites: boolean;
+  /**
+   * Where the game publishes its numbers, e.g. `http://203.0.113.7:25002/metrics`.
+   * Empty when it does not. Visitors only ever get the number of players from it, and
+   * never the address.
+   */
+  metricsUrl: string;
 }
 
 /**
@@ -270,6 +276,7 @@ export default (): AppConfig => {
       // pretend server that looks healthy whatever the real one is doing.
       mock: toBool(process.env.GAME_PANEL_MOCK, !isProd && !process.env.GAME_PANEL_API_KEY),
       configWrites: toBool(process.env.GAME_PANEL_CONFIG_WRITES, false),
+      metricsUrl: (process.env.GAME_SERVER_METRICS_URL ?? '').trim(),
     },
   };
 };

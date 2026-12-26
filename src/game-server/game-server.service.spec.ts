@@ -23,6 +23,7 @@ import {
   PanelSnapshot,
   readingOf,
 } from './panel/game-panel';
+import { PlayersService } from './players/players.service';
 
 const { Start, Stop, Restart, Kill } = GameServerPowerSignal;
 const { Offline, Starting, Running, Stopping } = GameServerState;
@@ -67,6 +68,7 @@ describe('GameServerService', () => {
   let configs: jest.Mocked<
     Pick<ConfigLiveService, 'statusPart' | 'whileNobodyWrites' | 'saveBeforeReinstall'>
   >;
+  let players: { latest: jest.Mock };
   let service: GameServerService;
   let warn: jest.SpyInstance;
 
@@ -91,10 +93,12 @@ describe('GameServerService', () => {
       whileNobodyWrites: jest.fn().mockImplementation((work: () => Promise<unknown>) => work()),
       saveBeforeReinstall: jest.fn().mockResolvedValue(true),
     };
+    players = { latest: jest.fn().mockReturnValue({ online: 12, max: 150 }) };
     service = new GameServerService(
       panel,
       audit as unknown as AuditService,
       configs as unknown as ConfigLiveService,
+      players as unknown as PlayersService,
     );
   });
 
@@ -195,6 +199,18 @@ describe('GameServerService', () => {
       expect(warn).toHaveBeenCalledWith(
         'Game panel unreachable: No answer. (fetch failed: UND_ERR_CONNECT_TIMEOUT)',
       );
+    });
+
+    it('counts players only while the server runs, because the number can be older', async () => {
+      await expect(service.getStatus()).resolves.toMatchObject({
+        players: { online: 12, max: 150 },
+      });
+      for (const state of [Offline, Starting, Stopping]) {
+        panel.snapshot.mockResolvedValue(snapshot(state));
+        await expect(service.getStatus()).resolves.toMatchObject({ players: null });
+      }
+      panel.snapshot.mockRejectedValue(new GamePanelError('unreachable', 'Not responding.'));
+      await expect(service.getStatus()).resolves.toMatchObject({ players: null });
     });
 
     it('says what the next start reads, counted from when this one began', async () => {
