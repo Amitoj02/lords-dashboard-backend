@@ -45,7 +45,7 @@ seven nights of silent failure that preceded it.
 | **GHCR** | Private container images `lords-api`, `lords-web` | `~/.docker/config.json` on the box (PAT with `read:packages`) | Free |
 | **GitHub Actions** | Builds images on merge; deploys on manual trigger | `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` in the `production` environment | Free |
 | **Discord** | Identity provider (OAuth2) + the Quartermaster bot | `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` in `~/lords/.env` | Free |
-| **Game server host** | Runs the Holdfast server on a Pterodactyl panel; the dashboard starts, stops, restarts and reinstalls it, and reads its config files. It changes them only while `GAME_PANEL_CONFIG_WRITES=true` | `GAME_PANEL_API_KEY` in `~/lords/.env` | Billed by the host |
+| **Game server host** | Runs the Holdfast server on a Pterodactyl panel; the dashboard starts, stops, restarts and reinstalls it, and reads its config files. It changes them only while `GAME_PANEL_CONFIG_WRITES=true`. The game itself publishes how many players are on it, at `GAME_SERVER_METRICS_URL` | `GAME_PANEL_API_KEY` in `~/lords/.env` | Billed by the host |
 
 **Host:** OVH VPS-1 · Debian 13 · 2 vCore / 4 GB / 40 GB NVMe
 **Access:** `ssh ovh-lords` (user `deploy`; root login and password auth disabled)
@@ -166,6 +166,15 @@ browser → API: "put this saved version on the server"
 
 Refused while `GAME_PANEL_CONFIG_WRITES` is not `true`. A config takes effect when the
 game server starts the next time, never by itself.
+
+**How many players are online**
+
+```
+browser → API: /api/public/game-server      (every 30 s while somebody looks at the page)
+        → API → the game's own figures      (plain HTTP, GAME_SERVER_METRICS_URL; every
+                                             10 s at most, however many visitors ask)
+        → two numbers, or null when the API doesn't know them
+```
 
 ---
 

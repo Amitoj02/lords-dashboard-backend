@@ -72,6 +72,7 @@ describe('PterodactylGamePanel and the config files', () => {
       apiKey: API_KEY,
       mock: false,
       configWrites,
+      metricsUrl: '',
     });
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {

@@ -7,6 +7,8 @@ import {
 } from '../../common/enums';
 import { GameServerConfigDto } from '../configs/dto/config-start.dto';
 import { PanelSnapshot } from '../panel/game-panel';
+import { PlayersOnline } from '../players/player-feed';
+import { PlayersOnlineDto } from './players-online.dto';
 
 /**
  * Everything the Game Server page draws.
@@ -61,13 +63,24 @@ export class GameServerStatusDto {
 
   @ApiProperty({
     nullable: true,
+    type: PlayersOnlineDto,
+    description: 'Null unless the server is running and publishes its numbers',
+  })
+  players: PlayersOnlineDto | null;
+
+  @ApiProperty({
+    nullable: true,
     type: GameServerConfigDto,
     description:
       'What the next start reads. Null until the first look at the config files is over.',
   })
   config: GameServerConfigDto | null;
 
-  static from(snapshot: PanelSnapshot, config: GameServerConfigDto | null): GameServerStatusDto {
+  static from(
+    snapshot: PanelSnapshot,
+    config: GameServerConfigDto | null,
+    players: PlayersOnline | null,
+  ): GameServerStatusDto {
     const { details, reading, live } = snapshot;
     return {
       availability: GameServerAvailability.Available,
@@ -88,6 +101,8 @@ export class GameServerStatusDto {
       diskLimitBytes: details.diskLimitBytes,
       networkRxBytes: reading?.networkRxBytes ?? null,
       networkTxBytes: reading?.networkTxBytes ?? null,
+      // The number is a little older than the state, and nobody is on a server that is off.
+      players: reading?.state === GameServerState.Running ? players : null,
       config,
     };
   }
@@ -117,6 +132,7 @@ export class GameServerStatusDto {
       diskLimitBytes: null,
       networkRxBytes: null,
       networkTxBytes: null,
+      players: null,
       config,
     };
   }

@@ -195,6 +195,14 @@ describe('Game server controls (e2e, mock panel)', () => {
     expect((await status(ownerToken).expect(200)).body.state).toBe('running');
   });
 
+  it('tells everybody how many players are on it, and nothing else', async () => {
+    const { body, headers } = await request(server()).get('/api/public/game-server').expect(200);
+    // The whole answer: no address, no name, nothing of what staff see.
+    expect(body).toEqual({ players: { online: 23, max: 150 } });
+    expect(headers['cache-control']).toBe('public, max-age=10');
+    expect((await status(adminToken).expect(200)).body.players).toEqual(body.players);
+  });
+
   it('lets an Admin stop and start it, offering what the panel would at each step', async () => {
     const running = await status(adminToken).expect(200);
     expect(running.body).toMatchObject({
@@ -218,6 +226,7 @@ describe('Game server controls (e2e, mock panel)', () => {
       state: 'offline',
       availableSignals: ['start', 'restart'],
       uptimeMs: null,
+      players: null,
     });
 
     const starting = await power(adminToken, 'start').expect(200);

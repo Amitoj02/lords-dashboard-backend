@@ -10,6 +10,7 @@ import {
 } from './dto/game-server-status.dto';
 import { CONDITION_PHRASE, describe, NOT_CONFIGURED, toHttpException } from './panel-failures';
 import { GamePanel, GamePanelError, GamePanelFailure, PanelSnapshot } from './panel/game-panel';
+import { PlayersService } from './players/players.service';
 
 /**
  * How long an action waits to see its effect before answering. The real server
@@ -43,6 +44,7 @@ export class GameServerService {
     private readonly panel: GamePanel,
     private readonly audit: AuditService,
     private readonly configs: ConfigLiveService,
+    private readonly players: PlayersService,
   ) {}
 
   /**
@@ -58,7 +60,8 @@ export class GameServerService {
       this.loggedFailure = null;
       const uptimeMs = snapshot.reading?.uptimeMs ?? null;
       const startedAt = uptimeMs === null ? null : new Date(Date.now() - uptimeMs);
-      return GameServerStatusDto.from(snapshot, await this.configs.statusPart(startedAt));
+      const config = await this.configs.statusPart(startedAt);
+      return GameServerStatusDto.from(snapshot, config, this.players.latest());
     } catch (error) {
       if (!(error instanceof GamePanelError)) throw error;
       if (this.loggedFailure !== error.failure) this.logger.warn(describe(error));

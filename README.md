@@ -90,7 +90,7 @@ Everything above is gated by a **capability matrix** — 17 capabilities across 
 
 ### Modules
 
-Twenty-one controllers, all under the global `api` prefix. The table below is one row per _module_: **Authz** owns no routes at all (it is the guard everything else leans on), **Gallery** contributes three (the feed, a nested `media` resolver and the link-unfurl share shell), **Members** two (the authenticated roster and a separate anonymous one), **Game server** two (the power buttons and the config files), and **SEO** three (the crawler shells, the author line of a Discord embed and `/sitemap.xml`).
+Twenty-two controllers, all under the global `api` prefix. The table below is one row per _module_: **Authz** owns no routes at all (it is the guard everything else leans on), **Gallery** contributes three (the feed, a nested `media` resolver and the link-unfurl share shell), **Members** two (the authenticated roster and a separate anonymous one), **Game server** three (the power buttons, the config files and the public number of players), and **SEO** three (the crawler shells, the author line of a Discord embed and `/sitemap.xml`).
 
 | Module                 | Directory                    | What it provides                                                                                                                                           |
 | ---------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ Twenty-one controllers, all under the global `api` prefix. The table below is on
 | **Regiments**          | `src/regiments/`             | The three public, unauthenticated reads: regiment profile + presentation slice, legal documents, landing-page statistics                                   |
 | **Settings**           | `src/settings/`              | Control panel: regiment profile, first-run setup, the editable authorization matrix, public presentation, legal documents, Owner-only dissolve             |
 | **Discord**            | `src/discord/`               | The Lord Adjutant bot's control plane: connection status, guild role list, settings, full resync, bulk re-link progress, the bot-operations ledger         |
-| **Game server**        | `src/game-server/`           | Status, power buttons and reinstall for the Holdfast server, through its Pterodactyl panel. `configs/`: its config files, with drafts, history and put     |
+| **Game server**        | `src/game-server/`           | Power buttons and reinstall for the Holdfast server, through its panel. `configs/`: its config files. `players/`: how many are on it, for everybody        |
 | **Storage**            | `src/storage/`               | Presigned upload issuance and the per-target policy the client reads for hints                                                                             |
 | **SEO**                | `src/seo/`                   | Owns no data: crawler-facing HTML for the roster and public profiles, plus `/sitemap.xml`, rendered from the same predicate the JSON uses                  |
 | **Audit**              | `src/audit/`                 | Append-only ledger with actor/target/severity and before-after snapshots, filterable and CSV-exportable                                                    |
@@ -255,6 +255,7 @@ Every path is prefixed with `/api` (configurable via `API_PREFIX`). Capabilities
 | GET    | `/public/members/:handle`                  | One public profile, addressed by `@handle` **or** 12-char short id (60/min)                                   |
 | GET    | `/public/members/:handle/gallery`          | That member's approved gallery contributions                                                                  |
 | GET    | `/public/members/:id/avatar`               | Same-origin avatar proxy (120/min, `max-age=21600`); 404 on a miss, never a redirect                          |
+| GET    | `/public/game-server`                      | How many players are on the game server (1200/min, `max-age=10`); `players: null` = not known                 |
 | GET    | `/seo/roster`, `/seo/u/:handle`, `/seo`    | `text/html` crawler shells (60/min) — not for humans, see below                                               |
 | GET    | `/sitemap.xml`                             | `application/xml`, `max-age=3600` — static pages plus every publicly visible profile                          |
 | GET    | `/health/live`, `/health/ready`, `/health` | Probes                                                                                                        |
