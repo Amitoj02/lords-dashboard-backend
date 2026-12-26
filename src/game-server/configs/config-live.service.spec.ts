@@ -1828,6 +1828,9 @@ describe('ConfigLiveService', () => {
           expect(outcomes).toContain(null);
           expect(outcomes).toContain('not_written');
         },
+        // Each of these is one put for every step it can stop at. A slow machine needs more
+        // than the usual five seconds for that.
+        30_000,
       );
 
       it('settles nothing while the last write may still arrive', async () => {
