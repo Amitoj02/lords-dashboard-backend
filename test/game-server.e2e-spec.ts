@@ -59,6 +59,7 @@ describe('Game server controls (e2e, mock panel)', () => {
   const status = (token: string) => request(server()).get('/api/game-server').set(bearer(token));
   const power = (token: string, signal: string) =>
     request(server()).post('/api/game-server/power').set(bearer(token)).send({ signal });
+  const playersOnline = () => request(server()).get('/api/game-server/players');
   const reinstall = (token: string) =>
     request(server()).post('/api/game-server/reinstall').set(bearer(token));
 
@@ -195,12 +196,21 @@ describe('Game server controls (e2e, mock panel)', () => {
     expect((await status(ownerToken).expect(200)).body.state).toBe('running');
   });
 
-  it('tells everybody how many players are on it, and nothing else', async () => {
-    const { body, headers } = await request(server()).get('/api/public/game-server').expect(200);
+  it('tells everybody who is signed in how many players are on it, and nothing else', async () => {
+    // The member holds none of the capabilities above.
+    const { body, headers } = await playersOnline().set(bearer(memberToken)).expect(200);
     // The whole answer: no address, no name, nothing of what staff see.
     expect(body).toEqual({ players: { online: 23, max: 150 } });
-    expect(headers['cache-control']).toBe('public, max-age=10');
+    // A shared cache would hand it on to guests.
+    expect(headers['cache-control'] ?? '').not.toContain('public');
     expect((await status(adminToken).expect(200)).body.players).toEqual(body.players);
+  });
+
+  it('does not tell a guest how many players are on it', async () => {
+    const { body } = await playersOnline().expect(401);
+    expect(body).not.toHaveProperty('players');
+    // Where guests could read it before T-0316.
+    await request(server()).get('/api/public/game-server').expect(404);
   });
 
   it('lets an Admin stop and start it, offering what the panel would at each step', async () => {
