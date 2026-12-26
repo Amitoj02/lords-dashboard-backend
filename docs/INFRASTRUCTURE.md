@@ -170,9 +170,10 @@ game server starts the next time, never by itself.
 **How many players are online**
 
 ```
-browser → API: /api/public/game-server      (every 30 s while somebody looks at the page)
+browser → API: /api/game-server/players     (every 30 s while somebody who is signed in
+                                             looks at the page; guests get a 401)
         → API → the game's own figures      (plain HTTP, GAME_SERVER_METRICS_URL; every
-                                             10 s at most, however many visitors ask)
+                                             10 s at most, however many people ask)
         → two numbers, or null when the API doesn't know them
 ```
 

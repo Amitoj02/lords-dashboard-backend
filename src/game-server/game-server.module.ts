@@ -19,7 +19,7 @@ import { HoldfastPlayerFeed } from './players/holdfast-player-feed';
 import { MockPlayerFeed } from './players/mock-player-feed';
 import { PlayerFeed } from './players/player-feed';
 import { PlayersService } from './players/players.service';
-import { PublicGameServerController } from './public-game-server.controller';
+import { PlayersOnlineController } from './players-online.controller';
 
 /**
  * Operating the regiment's Holdfast server from the dashboard (T-0311). The
@@ -29,7 +29,7 @@ import { PublicGameServerController } from './public-game-server.controller';
  */
 @Module({
   imports: [TypeOrmModule.forFeature([GameConfigFile, GameConfigChange, GameConfigVersion])],
-  controllers: [GameServerController, GameConfigsController, PublicGameServerController],
+  controllers: [GameServerController, GameConfigsController, PlayersOnlineController],
   providers: [
     GameServerService,
     PlayersService,

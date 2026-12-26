@@ -1,10 +1,10 @@
 {
   "version": 1,
   "project": "lords-dashboard-backend",
-  "lastSyncedCommit": "2da370ae8798ac3d3902e1fd2b397f5c823d05c1",
-  "lastSyncedAt": "2026-12-26T03:02:37Z",
-  "notesForNextSession": "T-0315 (with frontend T-0321): how many players are on the game server, for everybody on the home page and for staff on the Game Server page. Live since deploy run 51887400421 on 2026-12-26 (PR #112 and frontend PR #95). The box has GAME_SERVER_METRICS_URL and this version of docker-compose.prod.yml, and all six start configs have the line metrics_port_tcp. Without that line there is no number, so it also goes away when somebody puts an older version of a config back (deploy/README, Players online).\n\nT-0314 (with frontend T-0320): the API takes its token from the Authorization header only, signs the type of an upload, and checks that avatars and thumbnails are pictures. Live since deploy run 51858368771 on 2026-12-25.\n\nT-0313 (with frontend T-0319): the config editor, live since deploy run 51858368771 on 2026-12-25 (PR #111 and frontend PR #94). Since 23:28 UTC that day the GitHub upload is off and GAME_PANEL_CONFIG_WRITES is true on the box. docker-compose.prod.yml has to be copied to the box by hand, or the switch never arrives there. The editor itself is a package of its own (holdfast-config-builder, a separate repository) and ships inside the frontend's vendor/ folder. The same branch has the security fixes of package-lock.json, except for mysql2, which stays at 3.24.3 on purpose: from 3.26 on it refuses the first sign-in after MySQL has started, unless the connection has TLS or allowPublicKeyRetrieval, so the API would not come back after a restart of the database. CI notices it. What npm audit --omit=dev names in mysql2 needs the SQL mode NO_BACKSLASH_ESCAPES, which this server doesn't use. The rest comes from TypeORM's glob and needs TypeORM 1.\n\nT-0312: the Game Server page's false outages, fixed and merged on 2026-12-23 for a deploy the same day (API only, no migration). New connections from the production box to the panel go unanswered 4 to 6 times in 10. From elsewhere, and from the box to other sites, they do not, so the cause is at the game host or on the way there and only they can remove it. The dashboard works around it by keeping one connection open and retrying.\n\nT-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92. Both halves are live since 2026-12-23.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.\n\n⚠️ Running npm run build twice in a row deletes dist and writes nothing back: nest-cli's deleteOutDir empties it while the incremental cache in tsconfig.build.tsbuildinfo, which lives outside dist, says nothing changed. Delete that file first. CI starts clean, so it is not affected.",
-  "nextIdCounter": 316,
+  "lastSyncedCommit": "085dd363aa1996b359503e5906fc3c8b6810ceaf",
+  "lastSyncedAt": "2026-12-26T16:46:52Z",
+  "notesForNextSession": "T-0316 (with frontend T-0322): guests no longer see or get the number of players. In review on feat/players-online-signed-in in both repositories, not merged and not deployed.\n\nT-0315 (with frontend T-0321): how many players are on the game server, for everybody on the home page and for staff on the Game Server page. Live since deploy run 51887400421 on 2026-12-26 (PR #112 and frontend PR #95). The box has GAME_SERVER_METRICS_URL and this version of docker-compose.prod.yml, and all six start configs have the line metrics_port_tcp. Without that line there is no number, so it also goes away when somebody puts an older version of a config back (deploy/README, Players online).\n\nT-0314 (with frontend T-0320): the API takes its token from the Authorization header only, signs the type of an upload, and checks that avatars and thumbnails are pictures. Live since deploy run 51858368771 on 2026-12-25.\n\nT-0313 (with frontend T-0319): the config editor, live since deploy run 51858368771 on 2026-12-25 (PR #111 and frontend PR #94). Since 23:28 UTC that day the GitHub upload is off and GAME_PANEL_CONFIG_WRITES is true on the box. docker-compose.prod.yml has to be copied to the box by hand, or the switch never arrives there. The editor itself is a package of its own (holdfast-config-builder, a separate repository) and ships inside the frontend's vendor/ folder. The same branch has the security fixes of package-lock.json, except for mysql2, which stays at 3.24.3 on purpose: from 3.26 on it refuses the first sign-in after MySQL has started, unless the connection has TLS or allowPublicKeyRetrieval, so the API would not come back after a restart of the database. CI notices it. What npm audit --omit=dev names in mysql2 needs the SQL mode NO_BACKSLASH_ESCAPES, which this server doesn't use. The rest comes from TypeORM's glob and needs TypeORM 1.\n\nT-0312: the Game Server page's false outages, fixed and merged on 2026-12-23 for a deploy the same day (API only, no migration). New connections from the production box to the panel go unanswered 4 to 6 times in 10. From elsewhere, and from the box to other sites, they do not, so the cause is at the game host or on the way there and only they can remove it. The dashboard works around it by keeping one connection open and retrying.\n\nT-0311 (with frontend T-0318): Game Server controls, merged in both repos on 2026-12-23 for one deploy run the same day. Production needs GAME_PANEL_URL / _SERVER_ID / _API_KEY in the box's .env and this version of docker-compose.prod.yml (deploy/README, Game server controls). Next is the config editor, which the owner is building: it goes behind configure_game_server. ⚠️ A local .env with GAME_PANEL_API_KEY set drives the REAL server; blank the key or set GAME_PANEL_MOCK=true to simulate one.\n\nDEPLOY BY COMMIT SHA, and only once both Release runs are green. The 2026-12-06 deploy was started 37 seconds after the merge with the tag latest, pulled the previous image and still reported success, so T-0310 sat undeployed for over two weeks. A sha that has not been published fails loudly instead.\n\nT-0310 (with frontend T-0317): Mercenary (by role, or by wearing the protected Mercenary rank) joined the public-listing exclusions in src/members/public/public-listing.ts, and GET /members?listing=listed|unlisted lets staff list who the public site hides. PRs: backend #108, frontend #92. Both halves are live since 2026-12-23.\n\nPR #107 is still open and holds the move of T-0308 to deployed (production deploys work again: run 36198553880 on 2026-09-25 was green). It now conflicts with main on this header and on the top-level history: keep main's header, keep #107's T-0308 hunks. Its other note still stands: the box's Caddyfile is the July 23 copy, which predates T-0215, so deploy/README's T-0215 steps 2-4 (sync, validate, verify) are what remains of T-0299's pending item. Do not sync it blind.\n\nT-0309: the dev stack cannot pull MinIO any more (the image is withdrawn upstream). Pick a replacement; that is the open question on the task.\n\nStill open: origin/fix/link-preview-logo-card (PR #87) holds the finished, never-merged T-0306 (filed there under a colliding T-0302). Merge its code, but resolve .blueframe/state.json by hand. Still waiting: NestJS 12, TypeORM 1.x, typeorm-extension 4, joi 18 and TypeScript 7 (move TS in both repos at once). Until T-0307 lands, delete the four unrelated constraint renames from any migration:generate output.\n\n⚠️ Running npm run build twice in a row deletes dist and writes nothing back: nest-cli's deleteOutDir empties it while the incremental cache in tsconfig.build.tsbuildinfo, which lives outside dist, says nothing changed. Delete that file first. CI starts clean, so it is not affected.",
+  "nextIdCounter": 317,
   "connections": [],
   "tasks": [
     {
@@ -17428,6 +17428,67 @@
           "note": "landed on main via 2da370a (PR #112), live since deploy run 51887400421 on 2026-12-26"
         }
       ]
+    },
+    {
+      "id": "T-0316",
+      "title": "The number of players only for people who are signed in",
+      "summary": "GET /api/public/game-server is gone. Its answer is at GET /api/game-server/players now, which takes a sign-in but no capability, so an applicant may ask as well. A guest gets a 401, and somebody the guild gate keeps out a 403. The answer is no longer cacheable, because a shared cache would hand it to guests. The status that staff see is unchanged.",
+      "status": "review",
+      "type": "feature",
+      "size": "XS",
+      "sizeWeight": 1,
+      "area": "game-server",
+      "feature": "players-online",
+      "subfeature": "public-count",
+      "repo": "",
+      "paths": [
+        "src/game-server/players-online.controller.ts",
+        "src/game-server/dto/players-answer.dto.ts",
+        "src/game-server/game-server.module.ts",
+        "test/game-server.e2e-spec.ts",
+        "deploy/README.md"
+      ],
+      "dependsOn": [
+        "T-0315"
+      ],
+      "blocks": [
+        "lords-regiment-dashboard:T-0322"
+      ],
+      "questions": [],
+      "testPlan": [
+        {
+          "desc": "e2e: a member without any game server capability gets exactly the two numbers, not marked as public for caches",
+          "status": "passed"
+        },
+        {
+          "desc": "e2e: a guest gets a 401, and the old public address a 404",
+          "status": "passed"
+        },
+        {
+          "desc": "POST-DEPLOY: without a sign-in, /api/game-server/players answers 401 and /api/public/game-server 404 on the live site",
+          "status": "pending"
+        }
+      ],
+      "regressionRisk": [
+        {
+          "desc": "A page from before this change asks the old address, gets a 404 and shows no number to anybody until it is loaded again. Deploy both halves in one run.",
+          "status": "open",
+          "notedAt": "2026-12-26T16:46:52Z"
+        }
+      ],
+      "skippedByClaude": [],
+      "lastTouchedCommit": "085dd363aa1996b359503e5906fc3c8b6810ceaf",
+      "createdAt": "2026-12-26T16:46:52Z",
+      "updatedAt": "2026-12-26T16:46:52Z",
+      "history": [
+        {
+          "at": "2026-12-26T16:46:52Z",
+          "from": null,
+          "to": "review",
+          "by": "claude",
+          "note": "implemented on feat/players-online-signed-in; frontend T-0322 is its other half"
+        }
+      ]
     }
   ],
   "history": [
@@ -17550,6 +17611,11 @@
       "at": "2026-12-26T03:02:37Z",
       "by": "claude",
       "note": "T-0315 landed on main (PR #112) and is live since deploy run 51887400421 on 2026-12-26"
+    },
+    {
+      "at": "2026-12-26T16:46:52Z",
+      "by": "claude",
+      "note": "T-0316 created and implemented (with frontend T-0322)"
     }
   ]
 }
