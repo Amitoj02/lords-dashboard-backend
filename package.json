@@ -58,7 +58,7 @@
     "helmet": "^8.0.0",
     "joi": "^17.13.3",
     "luxon": "^3.7.2",
-    "mysql2": "^3.23.1",
+    "mysql2": "~3.25.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "reflect-metadata": "^0.2.2",
@@ -110,6 +110,12 @@
     "testEnvironment": "node",
     "moduleNameMapper": {
       "^src/(.*)$": "<rootDir>/$1"
+    }
+  },
+  "overrides": {
+    "glob": "^14.0.9",
+    "test-exclude": {
+      "minimatch": "^11.0.8"
     }
   }
 }

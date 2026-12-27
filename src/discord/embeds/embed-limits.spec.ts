@@ -58,7 +58,7 @@ describe('embed limits (T-0172)', () => {
         EMBED_LIMITS.fieldValue,
       ],
     ])('clamps %s to its own Discord limit', (_label, input, read, limit) => {
-      expect(read(clampEmbed(input as DiscordEmbed))).toHaveLength(limit);
+      expect(read(clampEmbed(input))).toHaveLength(limit);
     });
 
     it('collapses fields past the 25th into ONE visible marker', () => {

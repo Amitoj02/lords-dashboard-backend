@@ -534,6 +534,11 @@ npm update            # everything inside the ranges in package.json
 npm audit fix         # transitive advisories, without breaking changes
 ```
 
+Two things in `package.json` are deliberate:
+
+- **`mysql2` stays on `~3.25.0`.** From 3.26 on it refuses the first sign-in after MySQL has started, unless the connection uses TLS or `allowPublicKeyRetrieval`, so the API would not come back after a database restart.
+- **`overrides` lifts `glob` and `minimatch`** past their advisories, because TypeORM 0.3, the Nest 11 CLI and Jest still ask for older ones. Drop it with TypeORM 1 and Nest 12.
+
 Keep the `@nestjs/*` packages on one version — `@nestjs/core` and `@nestjs/common` disagreeing is a peer-dependency failure, not a bump — and move `typescript`, `ts-jest`, `ts-node` and `typescript-eslint` together, since each carries a peer range on the compiler.
 
 ---
