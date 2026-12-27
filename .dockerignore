@@ -9,7 +9,6 @@ coverage
 *.log
 .idea
 .vscode
-.blueframe
 project-plan
 **/*.spec.ts
 test

@@ -336,7 +336,7 @@ version, so there is no way to decrypt existing ciphertext with a new key —
 rotating it makes every stored Discord refresh token, event password and version
 of the game server's config files permanently unreadable. The files on the game
 server itself are not affected. Back it up somewhere you will still have in a year.
-Making this rotatable is tracked as an open regression risk (T-0002#0).
+Making this rotatable is still an open item.
 
 ### The CI deploy key is deliberately near-useless
 

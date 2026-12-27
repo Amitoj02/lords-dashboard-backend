@@ -713,4 +713,4 @@ to decrypt existing ciphertext with a new key. Rotating it makes every stored
 Discord refresh token and event password, and the whole history of the game
 server's config files, permanently unreadable. Back the current
 value up somewhere you will still have in a year. Making this rotatable is
-tracked as an open regression risk (T-0002#0).
+still an open item.
