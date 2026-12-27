@@ -1,8 +1,7 @@
 # Lords Dashboard — Prioritized Roadmap (MVP-first, Docker-first)
 
-> Re-prioritization of `PLAN.md` into shippable tiers, produced via `/bf-plan` on **2026-07-11**.
-> The **machine-readable source of truth is `.blueframe/state.json`** in each repo; this file is the
-> human-readable view. Task ids without a repo prefix are backend (`lords-dashboard-backend`);
+> Re-prioritization of `PLAN.md` into shippable tiers, written on **2026-07-11**.
+> Task ids without a repo prefix are backend (`lords-dashboard-backend`);
 > frontend ids are marked **FE** (`lords-regiment-dashboard`).
 
 ## Owner decisions (locked)

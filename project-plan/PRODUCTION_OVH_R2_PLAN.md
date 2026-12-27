@@ -8,7 +8,7 @@
 
 ## Context
 
-Everything code-side is already built. `docker-compose.prod.yml` runs `db → migrate → api → web`; the `migrate` one-shot uses compiled JS and gates the API via `service_completed_successfully`; the mock→real Discord seam is verified against a test guild (T-0033); the SPA is fully wired to the API (all 13 services call `HttpClient` — the "coming soon" guards were retired in T-0026). Blueframe T-0032 has been `blocked` since 2026-07-11 purely on *"needs the real droplet + a Discord production app."*
+Everything code-side is already built. `docker-compose.prod.yml` runs `db → migrate → api → web`; the `migrate` one-shot uses compiled JS and gates the API via `service_completed_successfully`; the mock→real Discord seam is verified against a test guild (T-0033); the SPA is fully wired to the API (all 13 services call `HttpClient` — the "coming soon" guards were retired in T-0026). T-0032 has been `blocked` since 2026-07-11 purely on *"needs the real droplet + a Discord production app."*
 
 So this is **not a build. It is a migration of hosting target plus a hardening pass.** Three things genuinely change:
 
